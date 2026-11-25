@@ -500,6 +500,18 @@
       element('p', '분석을 시작하면 프로젝트 구조가 표시됩니다.', body, 'b-placeholder'); setActions(); return;
     }
     const group = model.groups.get(selectedGroup);
+    if (!group && activeQuestion) {
+      // A question with no matching area: say so, explain the disabled buttons and offer other questions.
+      title.textContent = '이 질문에 맞는 영역을 찾지 못했어요';
+      subtitle.textContent = '근거가 있는 영역이 없어서 열 대표 함수가 없어요. 그래서 오른쪽 버튼이 꺼져 있어요.';
+      element('p', '다른 질문을 눌러 보거나, 지도에서 상자를 직접 선택해 보세요.', body, 'b-placeholder');
+      const others = element('div', undefined, body, 'b-answer-links b-other-questions');
+      for (const btn of document.querySelectorAll('[data-b-question]')) {
+        if (btn.dataset.bQuestion === activeQuestion) continue;
+        element('button', btn.textContent, others, undefined, () => ask(btn.dataset.bQuestion));
+      }
+      setActions(); return;
+    }
     if (!group) {
       title.textContent = '지도에서 영역 선택'; subtitle.textContent = '구성 요소를 선택하면 하위 파일·함수가 나타납니다.';
       element('p', '왼쪽 위 지도의 큰 상자를 선택하세요.', body, 'b-placeholder'); setActions(); return;
