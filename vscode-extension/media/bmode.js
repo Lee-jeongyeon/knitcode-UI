@@ -354,8 +354,8 @@
     for (const g of groups) {
       const parent = cols[level.get(g.id) || 0];
       const active = selectedGroup === g.id;
-      const dim = highlight.size && !highlight.has(g.id);
-      const card = element('article', undefined, parent, 'b-group' + (active ? ' is-selected' : '') + (dim ? ' is-dim' : ''));
+      const dim = highlight.size && !highlight.has(g.id), hit = highlight.size && highlight.has(g.id);
+      const card = element('article', undefined, parent, 'b-group' + (active ? ' is-selected' : '') + (dim ? ' is-dim' : '') + (hit ? ' is-hit' : ''));
       card.dataset.groupId = g.id;
       const head = element('button', undefined, card, 'b-group-title', () => selectGroup(g.id));
       element('span', g.name, head, 'b-group-name');
@@ -440,7 +440,7 @@
         curve=`M ${x1} ${y1} C ${x1} ${y1+(down?spread:-spread)}, ${x2} ${y2-(down?spread:-spread)}, ${x2} ${y2}`;
       }
       const emphasized = !highlight.size || highlight.has(e.a) || highlight.has(e.b);
-      const p = svg('path', {d:curve, class:'b-link' + (emphasized?'':' b-link-dim'), 'marker-end':'url(#b-arrow)'}, layer);
+      const p = svg('path', {d:curve, class:'b-link' + (emphasized ? (highlight.size ? ' b-link-hit' : '') : ' b-link-dim'), 'marker-end':'url(#b-arrow)'}, layer);
       svg('title', {}, p, `${model.groups.get(e.a)?.name} → ${model.groups.get(e.b)?.name}: 정적 함수 연결 ${e.count}개 (선 선택 시 관련 호출 근거)`);
       p.style.pointerEvents='stroke';
       p.style.cursor='pointer';
@@ -464,9 +464,33 @@
     selectedFile=undefined;selectedFunction=undefined;activeQuestion='';
     renderGraph();detail();
   }
+  // The function the detail buttons open: the selected one, otherwise a representative of the selected
+  // file or group (an entry candidate first, then the one with the most outgoing calls).
+  function representative() {
+    if (!model) return undefined;
+    if (selectedFunction) return selectedFunction;
+    const group = model.groups.get(selectedGroup);
+    let ids = [];
+    if (selectedFile) {
+      const file = model.files.get(selectedFile);
+      const fns = (file?.functions || []).filter(n => !model.semantic || !group || model.nodeGroup.get(n.id) === group.id);
+      ids = fns.map(n => n.id);
+    } else if (group) {
+      ids = group.functionIds?.length ? group.functionIds : group.files.flatMap(f => (f.functions || []).map(n => n.id));
+    }
+    const usable = ids.filter(id => ['function','method'].includes(model.nodeById.get(id)?.type));
+    return usable.sort((a, b) => (model.entryIds.has(b) - model.entryIds.has(a))
+      || (model.outgoingNodes.get(b) || 0) - (model.outgoingNodes.get(a) || 0) || a.localeCompare(b))[0];
+  }
   function setActions() {
-    $('b-open-a').disabled = !selectedFunction;
-    $('b-open-code').disabled = !selectedFunction;
+    const id = representative(), fn = id && model.nodeById.get(id);
+    const short = fn ? fn.name.split('.').slice(fn.type === 'method' ? -2 : -1).join('.') + '()' : '';
+    $('b-open-a').disabled = !fn;
+    $('b-open-code').disabled = !fn;
+    $('b-open-a').textContent = fn && !selectedFunction ? `${short} 흐름 보기 →` : '코드 흐름에서 보기 →';
+    $('b-open-code').textContent = fn && !selectedFunction ? `${short} 소스 열기 ↗` : '소스코드 열기 ↗';
+    const hint = fn && !selectedFunction ? `이 영역의 대표 함수 ${fn.name} (${fn.file}:${fn.lineno || 1})` : '';
+    $('b-open-a').title = hint; $('b-open-code').title = hint;
   }
   function detail() {
     const body = $('b-detail-content'); body.replaceChildren();
@@ -620,7 +644,8 @@
       text = picks.length ? 'Git 이력에서 파일별 변경 횟수를 합산한 결과입니다. 여러 파일이 한 커밋에서 바뀌면 각각 집계됩니다.' : '분석 결과에 집계된 Git 변경 이력이 없습니다.';
     }
     highlight = new Set(picks.map(g=>g.id));
-    if (picks.length) selectedGroup = picks[0].id;
+    // No matching area: clear the selection so the detail buttons do not point at an unrelated function.
+    selectedGroup = picks.length ? picks[0].id : undefined;
     selectedFile = undefined; selectedFunction = undefined;
     element('p', text, answer);
     if (picks.length) {
@@ -689,7 +714,7 @@
     render();
   });
   document.querySelectorAll('[data-b-question]').forEach(b => b.addEventListener('click', () => ask(b.dataset.bQuestion)));
-  $('b-open-a').addEventListener('click', () => { if (selectedFunction) window.KnitBBridge?.openA(selectedFunction); });
-  $('b-open-code').addEventListener('click', () => { if (selectedFunction) window.KnitBBridge?.openCode(selectedFunction); });
+  $('b-open-a').addEventListener('click', () => { const id = representative(); if (id) window.KnitBBridge?.openA(id); });
+  $('b-open-code').addEventListener('click', () => { const id = representative(); if (id) window.KnitBBridge?.openCode(id); });
   window.KnitB = {setData, render, onResize};
 })();
