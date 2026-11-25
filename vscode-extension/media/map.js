@@ -570,7 +570,7 @@ function render() {
   else kindBadge(node, header).className = 'kc-kind kc-kind-lg';
   const titles = el('div', undefined, header); titles.className = 'focus-titles';
   const titleRow = el('div', undefined, titles); titleRow.className = 'focus-title-row';
-  el('h1', isFile ? node.file : shortName(node) + '()', titleRow);
+  el('h1', isFile ? node.file : shortName(node) + (node.type === 'class' ? '' : '()'), titleRow);
   const changeCount = isFile ? data.history?.changes?.[node.file] || 0 : functionChanges()?.get(node.id) || 0;
   if (isFile) el('span', `함수 ${data.nodes.filter(n => n.file === node.file && ['function','method'].includes(n.type)).length}개`, titleRow).className = 'kc-chip';
   if (changeCount) el('span', `변경 ${changeCount}회`, titleRow).className = 'kc-chip kc-chip-change';
