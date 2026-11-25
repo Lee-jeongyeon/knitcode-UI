@@ -57,6 +57,7 @@ function renderBreadcrumbs() {
     saveLayout(); renderBreadcrumbs();
     if (mapMode) renderMap(); else render();
   });
+  updateStepper();
 }
 function selectionScope() {
   return selectionIsRoute() ? new Set(activeRoute.filter(id => index.has(id))) : focusNeighborhood(highlightedId);
@@ -102,17 +103,40 @@ function tree() {
   let activeButton;
   $('tree').replaceChildren();
   const query = $('search').value.toLowerCase();
+  const matches = n => `${n.name} ${n.file}`.toLowerCase().includes(query);
+  // Search: say how many names matched above the list, or what to try when nothing did.
+  const searchSummary = $('search-summary'); searchSummary.replaceChildren();
+  searchSummary.hidden = !query;
+  if (query) {
+    const hits = data.nodes.filter(n => n.type !== 'file' && n.type !== 'module' && matches(n)).length;
+    el('span', hits ? `‘${$('search').value}’ 이름이 들어간 코드 ${hits}개` : `‘${$('search').value}’와 일치하는 이름이 없어요`, searchSummary);
+    searchSummary.className = 'tree-search-summary' + (hits ? '' : ' empty');
+    if (!hits) el('small', '파일과 함수 이름만 검색해요. 코드 내용은 검색하지 않아요.', searchSummary).className = 'tree-search-hint';
+  }
+  // Highlight the matched part of a name.
+  const label = (text, parent) => {
+    const at = query ? text.toLowerCase().indexOf(query) : -1;
+    if (at < 0) { el('span', text, parent); return; }
+    el('span', text.slice(0, at), parent);
+    el('mark', text.slice(at, at + query.length), parent);
+    el('span', text.slice(at + query.length), parent);
+  };
   for (const file of data.nodes.filter(n => n.type === 'file')) {
     const children = data.nodes.filter(n => n.file === file.file && n.type !== 'file');
-    const matches = n => `${n.name} ${n.file}`.toLowerCase().includes(query);
     if (!matches(file) && !children.some(matches)) continue;
     const group = el('details', undefined, $('tree'));
     group.open = !!query || index.get(selected)?.file === file.file;
-    const summary = el('summary', file.file, group);
+    const summary = el('summary', undefined, group); summary.title = file.file;
+    const slash = file.file.lastIndexOf('/');
+    label(file.file.slice(slash + 1), el('span', undefined, summary));
+    if (slash > 0) el('small', file.file.slice(0, slash), summary).className = 'tree-dir';
     if (index.get(selected)?.file === file.file) summary.className = 'selected-file';
-    el('button', '파일 변경 맥락', group, () => choose(file.id)).className = 'file-link';
+    el('button', '이 파일 보기', group, () => choose(file.id)).className = 'file-link';
     for (const node of children.filter(matches)) {
-      const button = el('button', node.name, group, () => choose(node.id));
+      const button = el('button', undefined, group, () => choose(node.id));
+      kindBadge(node, button);
+      label(['function', 'method', 'class'].includes(node.type) ? shortName(node) : node.name, el('span', undefined, button));
+      button.title = node.name;
       button.className = 'symbol' + (node.id === selected ? ' active' : '');
       button.setAttribute('data-node-id', node.id);
       if (node.id === selected) {
@@ -150,10 +174,19 @@ function functionChanges() {
   }
   return changeCounts;
 }
+// How a neighbour is connected to the selected code, as a short label on its card.
+function relationLabel(id) {
+  const edge = calls.find(e => (e.source === selected && e.target === id) || (e.source === id && e.target === selected));
+  if (!edge) return null;
+  if (edge.type === 'instantiates') return {text: '생성자 후보'};
+  if (edge.type === 'calls_implicit') return {text: IMPLICIT[edge.evidence?.implicit_kind] || '암묵 호출 후보', uncertain: true};
+  if (edge.type === 'calls_override') return {text: '재정의 호출 후보', uncertain: true};
+  return {text: '직접 호출'};
+}
 function card(id, parent, center = false) {
   const node = index.get(id);
   const box = el('article', undefined, parent); box.className = 'card' + (center ? ' center' : ''); box.dataset.nodeId = id;
-  el('small', node.type.toUpperCase(), box);
+  box.dataset.kind = (KIND_BADGE[node.type] || ['external'])[0];
   const changes = functionChanges()?.get(id);
   if (changes) {
     box.className += ' changed';
@@ -163,8 +196,13 @@ function card(id, parent, center = false) {
     badge.className = 'change-badge';
     badge.title = `최근 ${gitValidation.analyzed_commits}개 커밋 중 이 함수를 바꾼 커밋 수`;
   }
-  el('button', node.class_name ? `${node.class_name}.${node.name}` : node.name, box, () => choose(id)).className = 'node-name';
-  el('p', `${node.file}:${node.lineno || 1}`, box);
+  const head = el('div', undefined, box); head.className = 'card-head';
+  kindBadge(node, head);
+  el('button', node.class_name ? `${node.class_name}.${node.name}` : node.name, head, () => choose(id)).className = 'node-name';
+  const meta = el('div', undefined, box); meta.className = 'card-meta';
+  el('span', `${node.file}:${node.lineno || 1}`, meta);
+  const relation = center ? null : relationLabel(id);
+  if (relation) el('span', relation.text, meta).className = 'call-kind' + (relation.uncertain ? ' uncertain' : '');
   const actions = el('div', undefined, box); actions.className = 'actions';
   el('button', '코드 ↗', actions, () => open(node));
   if (!center) el('button', '중심으로', actions, () => choose(id));
@@ -199,11 +237,20 @@ function flow() {
     const col = el('section', undefined, lanes); col.className = 'lane';
     el('h3', title, col);
     if (!ids.length) el('p', tests.length ? '테스트 외 내부 호출자 없음' : '확인된 내부 호출 없음', col).className = 'empty';
-    ids.slice(0, 20).forEach(id => card(id, col, center));
-    if (ids.length > 20) {
-      const extra = el('details', undefined, col);
-      el('summary', `나머지 ${ids.length - 20}개 펼치기`, extra);
-      ids.slice(20).forEach(id => card(id, extra));
+    // A few cards per column; the rest fold into one "+N개 더보기" card so the wires stay readable.
+    const VISIBLE = 4;
+    ids.slice(0, VISIBLE).forEach(id => card(id, col, center));
+    if (ids.length > VISIBLE) {
+      const extra = el('details', undefined, col); extra.className = 'lane-more';
+      const summary = el('summary', undefined, extra);
+      el('span', `+ ${ids.length - VISIBLE}개 더보기`, summary).className = 'lane-more-label';
+      const kinds = new Map();
+      for (const id of ids.slice(VISIBLE)) { const kind = index.get(id).type; kinds.set(kind, (kinds.get(kind) || 0) + 1); }
+      for (const [type, count] of kinds) {
+        const item = el('span', undefined, summary); item.className = 'lane-more-kind';
+        kindBadge({type}, item); el('span', String(count), item);
+      }
+      ids.slice(VISIBLE).forEach(id => card(id, extra));
     }
     if (tests.length) {
       const group = el('details', undefined, col); group.className = 'test-callers';
@@ -215,9 +262,9 @@ function flow() {
       });
     }
   }
-  for (let i = depth - 1; i >= 0; i--) lane(incoming[i], `${i + 1}단계 호출자 →`, false, i === 0 ? testCallers : []);
-  lane([selected], '선택한 코드', true);
-  for (let i = 0; i < depth; i++) lane(outgoing[i], `${i + 1}단계 호출 대상`);
+  for (let i = depth - 1; i >= 0; i--) lane(incoming[i], i ? `${i + 1}단계 부르는 곳` : '이 함수를 부르는 곳', false, i === 0 ? testCallers : []);
+  lane([selected], '지금 보는 함수', true);
+  for (let i = 0; i < depth; i++) lane(outgoing[i], i ? `${i + 1}단계 부르는 대상` : '이 함수가 부르는 대상');
     requestAnimationFrame(() => { anchorFlowFocus(box, focusOffset); wires(); });
     lanes.addEventListener('toggle', () => requestAnimationFrame(wires), true);
     if (functionChanges()?.size) el('small', `주황 테두리·배지: 최근 ${gitValidation.analyzed_commits}개 커밋에서 함수가 바뀐 횟수 (연함 1회 · 중간 2회 · 진함 3회 이상)`, box).className = 'change-legend';
@@ -246,17 +293,31 @@ function wires() {
   const drawing = shape('svg', {class:'wires',width:lanes.scrollWidth,height:lanes.scrollHeight,'aria-hidden':'true'}, lanes);
   const defs = shape('defs',{},drawing);
   const marker = shape('marker',{id:'flow-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:5,markerHeight:5,orient:'auto'},defs);
-  shape('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'#779fb5'},marker);
+  shape('path',{d:'M 0 0 L 10 5 L 0 10 z',class:'wire-head'},marker);
   const origin = lanes.getBoundingClientRect();
   const columns = [...lanes.querySelectorAll('.lane')];
+  // Cards folded inside a closed "+N개 더보기" are not drawn; one dashed wire goes to the folded group instead.
+  const shown = n => n.getClientRects().length && !n.closest('details:not([open])');
+  const link = (ar, br, dashed) => {
+    const x1=ar.right-origin.left,y1=ar.top+ar.height/2-origin.top,x2=br.left-origin.left,y2=br.top+br.height/2-origin.top;
+    shape('path',{d:`M ${x1} ${y1} C ${x1+18} ${y1}, ${x2-18} ${y2}, ${x2} ${y2}`,class:'wire'+(dashed?' folded':''),'marker-end':'url(#flow-arrow)'},drawing);
+  };
+  const calls = selectedCallEdges();
+  const connected = (a, b) => calls.some(e=>e.source === a && e.target === b);
   for (let i = 0; i < columns.length - 1; i++) {
-    const left = [...columns[i].querySelectorAll('.card')].filter(n=>n.getClientRects().length);
-    const right = [...columns[i+1].querySelectorAll('.card')].filter(n=>n.getClientRects().length);
-    for (const a of left) for (const b of right) {
-      if (!selectedCallEdges().some(e=>e.source === a.dataset.nodeId && e.target === b.dataset.nodeId)) continue;
-      const ar=a.getBoundingClientRect(), br=b.getBoundingClientRect();
-      const x1=ar.right-origin.left,y1=ar.top+ar.height/2-origin.top,x2=br.left-origin.left,y2=br.top+br.height/2-origin.top;
-      shape('path',{d:`M ${x1} ${y1} C ${x1+18} ${y1}, ${x2-18} ${y2}, ${x2} ${y2}`,fill:'none',stroke:'#779fb5','stroke-width':1.5,'marker-end':'url(#flow-arrow)'},drawing);
+    const left = [...columns[i].querySelectorAll('.card')].filter(shown);
+    const right = [...columns[i+1].querySelectorAll('.card')].filter(shown);
+    for (const a of left) for (const b of right) if (connected(a.dataset.nodeId, b.dataset.nodeId)) link(a.getBoundingClientRect(), b.getBoundingClientRect());
+    for (const group of columns[i+1].querySelectorAll('details.lane-more:not([open])')) {
+      const hidden = [...group.querySelectorAll('.card')].map(n => n.dataset.nodeId);
+      const target = group.querySelector('summary');
+      for (const a of left) if (hidden.some(id => connected(a.dataset.nodeId, id))) link(a.getBoundingClientRect(), target.getBoundingClientRect(), true);
+    }
+    // Folded callers on the left connect from their group to the visible cards on the right.
+    for (const group of columns[i].querySelectorAll('details.lane-more:not([open])')) {
+      const hidden = [...group.querySelectorAll('.card')].map(n => n.dataset.nodeId);
+      const source = group.querySelector('summary');
+      for (const b of right) if (hidden.some(id => connected(id, b.dataset.nodeId))) link(source.getBoundingClientRect(), b.getBoundingClientRect(), true);
     }
   }
 }
@@ -372,10 +433,20 @@ function argumentTable(edge, callee, parent) {
     if (r.note) el('small', r.note, line);
   }
 }
+let evidenceOpen = false;
 function evidence() {
-  const box = $('evidence'); box.replaceChildren();
-  el('h3', '선택한 코드의 호출 후보와 근거', box);
+  const root = $('evidence'); root.replaceChildren();
   const edges = selectedCallEdges().filter(e => e.source === selected || e.target === selected);
+  const selectedNode = index.get(selected);
+  const outside = (data.call_statuses || []).filter(c => (selectedNode.type === 'file' ? c.file === selectedNode.file : c.caller_id === selected)
+    && c.status !== 'RESOLVED_INTERNAL').length;
+  // Folded by default: the summary line says what is inside, the body keeps every existing detail.
+  const drawer = el('details', undefined, root); drawer.className = 'evidence-drawer'; drawer.open = evidenceOpen;
+  drawer.addEventListener('toggle', () => { evidenceOpen = drawer.open; });
+  const summary = el('summary', undefined, drawer);
+  el('strong', '호출 근거', summary);
+  el('span', `내부 호출 ${edges.length}개 · 외부·내장·미확정 ${outside}개`, summary).className = 'evidence-count';
+  const box = el('div', undefined, drawer); box.className = 'evidence-body';
   if (!edges.length) el('p', '확인된 내부 호출 관계가 없습니다.', box);
   for (const edge of edges) {
     const source = index.get(edge.source), target = index.get(edge.target);
@@ -408,8 +479,12 @@ function commits(hashes, parent) {
   for (const hash of hashes) {
     const commit = data.history.commits.find(c => c.sha === hash);
     if (!commit) continue;
-    const button = el('button', `${hash.slice(0,8)} · ${commit.subject}`, parent, () => api.postMessage({type:'commit',sha:hash}));
-    button.className = 'commit'; button.title = commit.date;
+    const button = el('button', undefined, parent, () => api.postMessage({type:'commit',sha:hash}));
+    button.className = 'commit commit-entry'; button.title = `${commit.date} · VS Code에서 diff 열기`;
+    const top = el('span', undefined, button); top.className = 'commit-top';
+    el('span', hash.slice(0,8), top).className = 'commit-hash';
+    el('span', String(commit.date || '').slice(0, 10), top).className = 'commit-date';
+    el('span', commit.subject, button).className = 'commit-subject';
   }
 }
 function history() {
@@ -418,7 +493,13 @@ function history() {
   updateGitTabs();
   if (tab === 'insights') return;
   const h = data.history;
-  if (!h.available) { el('p', 'Git 이력을 사용할 수 없습니다.', box); el('small', h.error || '', box); return; }
+  if (!h.available) {
+    const empty = el('div', undefined, box); empty.className = 'kc-empty';
+    el('strong', '이 폴더에는 Git 기록이 없어요', empty);
+    el('p', 'ZIP으로 받은 프로젝트라면 git clone으로 다시 받아 주세요. 코드 탐색은 Git 없이도 그대로 쓸 수 있어요.', empty);
+    if (h.error) el('small', h.error, empty);
+    return;
+  }
   el('p', `${node.changes}회 변경 · 최근 ${h.days}일 / 최대 ${h.limit}개 비병합 커밋`, box);
   if (tab === 'history') {
     const hashes = h.commits.filter(c => c.files.includes(node.file)).map(c => c.sha);
@@ -432,9 +513,10 @@ function history() {
     const other = index.get(pair.source === 'file:' + node.file ? pair.target : pair.source);
     if (!other) continue;
     const group = el('article', undefined, box); group.className = 'cochange-card';
-    el('button', other.file, group, () => choose(other.id)).className = 'file-link';
-    const meter = el('progress', undefined, group); meter.max = pairs[0].count; meter.value = pair.count;
-    el('span', ` ${pair.count}회`, group);
+    const row = el('div', undefined, group); row.className = 'cochange-row';
+    el('button', other.file, row, () => choose(other.id)).className = 'file-link';
+    const meter = el('progress', undefined, row); meter.max = pairs[0].count; meter.value = pair.count;
+    el('span', `${pair.count}회`, row).className = 'cochange-count';
     const details = el('details', undefined, group); el('summary', '공동 변경 커밋 보기', details); commits(pair.commits, details);
   }
   el('small', '공동 변경은 함께 살펴볼 단서이며 호출 관계나 인과관계를 뜻하지 않습니다.', box);
@@ -455,17 +537,55 @@ function renderFunctionInfo(node, parent) {
     } else el('p', '이 함수의 시그니처 정보를 찾지 못했습니다.', info);
   }
 }
+// Map selection card: who calls it, what it calls, how often it changed, and the next step.
+function renderSelectionPeek(node, parent, changes) {
+  if (!node || !['function','method','class'].includes(node.type)) return;
+  const peek = el('section', undefined, parent); peek.className = 'map-peek';
+  peek.setAttribute('aria-label', '지도에서 선택한 함수');
+  const head = el('div', undefined, peek); head.className = 'candidate-head';
+  kindBadge(node, head);
+  const names = el('div', undefined, head); names.className = 'candidate-names';
+  el('span', shortName(node) + '()', names).className = 'candidate-name';
+  el('span', `${node.file} · ${node.lineno || 1}줄`, names).className = 'candidate-file';
+  const stats = el('div', undefined, peek); stats.className = 'map-peek-stats';
+  const callers = new Set(calls.filter(e => e.target === node.id).map(e => e.source)).size;
+  const callees = new Set(calls.filter(e => e.source === node.id).map(e => e.target)).size;
+  for (const [value, label] of [[callers, '부르는 곳'], [callees, '부르는 대상'], [changes?.get(node.id) || 0, '변경']]) {
+    const stat = el('div', undefined, stats); el('strong', String(value), stat); el('span', label, stat);
+  }
+  const actions = el('div', undefined, peek); actions.className = 'map-peek-actions';
+  el('button', '정의 ↗', actions, () => open(node)).className = 'kc-btn-secondary';
+  el('button', '함수 흐름 보기 →', actions, () => choose(node.id)).className = 'kc-btn-primary';
+}
+let explanationPanel;
 function render() {
   renderBreadcrumbs();
   const node = index.get(selected); if (!node) return;
-  $('focus').replaceChildren();
-  el('small', 'CURRENT FOCUS', $('focus'));
-  el('h1', node.type === 'file' ? node.name : node.name.split('.').slice(node.type === 'method' ? -2 : -1).join('.'), $('focus'));
-  renderFunctionInfo(node, $('focus'));
+  const focusBox = $('focus'), isFile = node.type === 'file';
+  focusBox.replaceChildren();
+  focusBox.classList.toggle('focus-file', isFile);
+  // Header: kind badge (or file icon), name, change count, location and the open-code action.
+  const header = el('div', undefined, focusBox); header.className = 'focus-header';
+  if (isFile) { const icon = el('span', undefined, header); icon.className = 'focus-file-icon'; icon.setAttribute('aria-hidden', 'true'); }
+  else kindBadge(node, header).className = 'kc-kind kc-kind-lg';
+  const titles = el('div', undefined, header); titles.className = 'focus-titles';
+  const titleRow = el('div', undefined, titles); titleRow.className = 'focus-title-row';
+  el('h1', isFile ? node.file : shortName(node) + '()', titleRow);
+  const changeCount = isFile ? data.history?.changes?.[node.file] || 0 : functionChanges()?.get(node.id) || 0;
+  if (isFile) el('span', `함수 ${data.nodes.filter(n => n.file === node.file && ['function','method'].includes(n.type)).length}개`, titleRow).className = 'kc-chip';
+  if (changeCount) el('span', `변경 ${changeCount}회`, titleRow).className = 'kc-chip kc-chip-change';
   // Same edge types as node.callers (calls, instantiates), so the test share never exceeds the total.
   const testCallerCount = isTest(node) ? 0 : new Set(calls.filter(e => e.target === node.id && ['calls','instantiates'].includes(e.type)
     && index.has(e.source) && isTest(index.get(e.source))).map(e => e.source)).size;
-  el('p', `${node.file}:${node.lineno || 1} · 서로 다른 호출자 ${node.callers}개${testCallerCount ? ` (테스트 ${testCallerCount}개)` : ''} · 저장된 소스 기준`, $('focus'));
+  const owner = node.type === 'method' ? `${node.name.split('.').slice(-2, -1)[0]}의 ` : '';
+  el('p', `${isFile ? '파일' : owner + (GKIND[node.type] || '코드')} · ${node.file}:${node.lineno || 1} · 서로 다른 호출자 ${node.callers}개${testCallerCount ? ` (테스트 ${testCallerCount}개)` : ''}`, titles);
+  const actions = el('div', undefined, header); actions.className = 'focus-actions';
+  el('button', isFile ? '파일 열기 ↗' : '코드 열기 ↗', actions, () => open(node)).className = isFile ? 'kc-btn-secondary' : 'kc-btn-primary';
+  // The selected-code explanation (AI summary) sits right under the function header.
+  // Keep a reference: once moved into #focus it is detached by replaceChildren() on the next render.
+  explanationPanel ||= $('a-explanation');
+  focusBox.append(explanationPanel);
+  renderFunctionInfo(node, focusBox);
   $('depth').textContent = `${depth}단계`;
   $('less').disabled = depth <= 1; $('more').disabled = depth >= 3;
   $('back').disabled = !trail.length;
@@ -618,8 +738,6 @@ function showMap(on) {
   mapMode = on;
   for (const id of ['focus', 'flow-controls', 'flow', 'evidence']) $(id).hidden = on;
   $('project-map').hidden = !on;
-  $('toggle-map').textContent = on ? '함수 화면 보기' : '프로젝트 지도';
-  $('toggle-map').setAttribute('aria-pressed', String(on));
   $('layout').classList.toggle('map-mode', on);
   if (!on) $('focus').before?.($('breadcrumbs'));
   renderBreadcrumbs();
@@ -704,12 +822,28 @@ function entryReason(entry) {
     web_hook: ['웹 이벤트 처리 후보', '프레임워크 훅 등록 구문을 근거로 요청 전후 등의 이벤트를 처리할 함수로 추정했습니다.'],
     task: ['작업 등록 후보', '태스크 등록 구문을 근거로 작업을 처리할 함수로 추정했습니다.'],
   };
+  // One-line card text for the start candidates; `why` keeps the full explanation.
+  const shorts = {
+    main_call: '프로그램을 실행하면 여기서 시작해요.', main_guard: '이 파일을 직접 실행할 때 쓰는 코드가 있어요.',
+    main_module: 'python -m 으로 실행할 때 쓰는 입구예요.', console_script: '설치된 명령어가 이 함수를 불러요.',
+    cli_command: '명령어를 처리하는 함수로 보여요.', route: '웹 요청을 받는 함수로 보여요.',
+    web_hook: '요청 전후에 실행되는 함수로 보여요.', task: '예약·비동기 작업을 처리하는 함수로 보여요.',
+  };
   if (entry.kind === 'public_api') return entry.confidence === 'certain'
-    ? {label:'외부에 공개한 함수', why:'__all__ 공개 목록에 포함된 이름을 이 함수로 연결했습니다. 외부 사용자가 호출할 수 있는 입구라서 읽기 후보로 제안합니다.'}
-    : {label:'패키지에서 노출한 함수 후보', why:'__init__.py가 비공개 이름이 아닌 이름으로 가져오는 함수를 찾았습니다. 외부 사용자가 접근할 수 있는 입구로 추정합니다.'};
+    ? {label:'외부에 공개한 함수', why:'__all__ 공개 목록에 포함된 이름을 이 함수로 연결했습니다. 외부 사용자가 호출할 수 있는 입구라서 읽기 후보로 제안합니다.', short:'다른 코드가 바로 부를 수 있는 입구예요.'}
+    : {label:'패키지에서 노출한 함수 후보', why:'__init__.py가 비공개 이름이 아닌 이름으로 가져오는 함수를 찾았습니다. 외부 사용자가 접근할 수 있는 입구로 추정합니다.', short:'패키지 밖에서 접근할 수 있는 입구로 보여요.'};
   const [label,why] = reasons[entry.kind] || ['기타 탐색 후보', '정적 분석에서 탐색 후보로 분류했습니다. 실행 여부는 확인하지 않았습니다.'];
-  return {label,why};
+  return {label, why, short: shorts[entry.kind] || '정적 분석에서 찾은 읽기 후보예요.'};
 }
+function shortName(node) { return node.name.split('.').slice(node.type === 'method' ? -2 : -1).join('.'); }
+const KIND_BADGE = {function: ['function', 'F'], method: ['method', 'M'], class: ['class', 'C']};
+function kindBadge(node, parent) {
+  const [kind, letter] = KIND_BADGE[node.type] || ['external', '↗'];
+  const badge = el('span', letter, parent); badge.className = 'kc-kind'; badge.dataset.kind = kind;
+  badge.setAttribute('aria-hidden', 'true');
+  return badge;
+}
+const CONFIDENCE = {certain: ['ok', '코드에서 표기 확인됨'], heuristic: ['warn', '코드 관례에 따른 후보']};
 function introductoryEntries() {
   const unique = new Map();
   for (const entry of data.entry_points || []) {
@@ -732,62 +866,102 @@ function renderIntroduction(box) {
     if (intro.isConnected === false) return;
     introExpanded = intro.open;
     action.textContent = introExpanded ? '설명 접기' : '설명 펼치기';
-    saveLayout();
+    saveLayout(); updateStepper();
   });
   const content = el('div', undefined, intro); content.className = 'intro-content';
-
-  el('h1', data.project?.name || '프로젝트 개요', content);
-  el('p', data.project?.description || 'README 소개를 찾지 못했습니다. 아래 탐색 후보와 호출 관계에서 읽기를 시작하세요.', content).className = 'intro-description';
-  if (data.project?.source) el('small', `${data.project.source}:${data.project.line} 소개 발췌`, content);
   const entries = introductoryEntries();
-  const label = el('label', '어떤 함수부터 읽어볼까요?', content); label.className = 'entry-selector';
-  const select = el('select', undefined, label); select.setAttribute('aria-label', '탐색 시작점');
+
+  // Project card: README excerpt and a few counts.
+  const hero = el('section', undefined, content); hero.className = 'intro-hero';
+  const about = el('div', undefined, hero); about.className = 'intro-about';
+  el('small', '이 프로젝트는', about).className = 'intro-eyebrow';
+  el('h1', data.project?.name || '프로젝트 개요', about);
+  if (data.project?.description) el('p', `“${data.project.description}”`, about).className = 'intro-description';
+  else el('p', 'README 소개를 찾지 못했어요. 목적을 지어내지 않고, 아래 시작 후보에서 읽기를 시작하도록 안내해요.', about).className = 'intro-description intro-missing';
+  if (data.project?.source) el('small', `${data.project.source} ${data.project.line}번째 줄에서 가져왔어요`, about).className = 'intro-source';
+  const stats = el('div', undefined, hero); stats.className = 'intro-stats';
+  for (const [value, label] of [
+    [data.summary?.files ?? 0, 'Python 파일'],
+    [data.nodes.filter(n => ['function', 'method'].includes(n.type)).length, '함수·메서드'],
+    [entries.length, '시작 후보'],
+    [data.history?.commits?.length || 0, '분석한 커밋']]) {
+    const stat = el('div', undefined, stats); el('strong', String(value), stat); el('span', label, stat);
+  }
+
+  // Start candidates as cards; the rest stay reachable under "다른 시작 후보".
+  const head = el('div', undefined, content); head.className = 'intro-section-head';
+  el('h2', '어디부터 읽을까요?', head);
+  el('p', '코드를 읽기 시작하기 좋은 함수를 골랐어요. 고른 이유를 확인하고 하나를 선택하세요.', head);
   if (!entries.some(e => e.id === routeStart)) {
     routeStart = entries[0]?.id;
     activeRoute = routeStart ? representativePath(routeStart) : [];
   }
-  if (!entries.length) {
-    select.disabled = true; el('option', '근거를 찾은 탐색 후보 없음', select);
-    el('p', '파일 상자를 펼쳐 함수를 선택할 수 있습니다.', content);
-  }
-  const groups = new Map();
-  for (const entry of entries) {
-    const reason = entryReason(entry);
-    if (!groups.has(reason.label)) {
-      const group = el('optgroup', undefined, select); group.label = reason.label;
-      groups.set(reason.label, group);
-    }
-    const node = index.get(entry.id), option = el('option', node.name, groups.get(reason.label));
-    option.value = entry.id;
-  }
-  select.value = routeStart || '';
-  select.addEventListener('change', () => {
-    routeStart = select.value; activeRoute = representativePath(routeStart); highlightedId = undefined; routeHighlight = true;
+  if (!entries.length) el('p', '근거를 찾은 시작 후보가 없어요. 전체 지도에서 파일 상자를 펼쳐 함수를 선택하세요.', content).className = 'intro-missing';
+  const pick = id => {
+    routeStart = id; activeRoute = representativePath(routeStart); highlightedId = undefined; routeHighlight = true;
     renderMap();
-  });
+  };
   const chosen = entries.find(e => e.id === routeStart);
-  if (chosen) {
-    const proof = el('section', undefined, content); proof.className = 'entry-proof';
-    el('h3', '이 함수를 제안한 이유', proof);
-    for (const entry of chosen.reasons) {
-      const reason = entryReason(entry);
-      el('strong', reason.label, proof);
-      el('p', reason.why, proof);
-      if (entry.detail) el('small', `발견한 등록 정보: ${entry.detail}`, proof);
-      el('small', entry.confidence === 'certain' ? '코드 표기 확인' : entry.confidence === 'heuristic' ? '코드 관례에 따른 후보' : '정적 추정 후보', proof);
-    }
-    const node = index.get(chosen.id);
-    el('button', `함수 정의 보기 · ${node.file}:${node.lineno || 1} ↗`, proof, () => open(node));
+  let shown = entries.slice(0, 3);
+  if (chosen && !shown.includes(chosen)) shown = [...shown.slice(0, 2), chosen];
+  const cards = el('div', undefined, content); cards.className = 'intro-candidates';
+  cards.setAttribute('role', 'radiogroup'); cards.setAttribute('aria-label', '탐색 시작점');
+  for (const entry of shown) {
+    const node = index.get(entry.id), reason = entryReason(entry), on = entry === chosen;
+    const card = el('button', undefined, cards, () => { if (!on) pick(entry.id); });
+    card.className = on ? 'intro-candidate selected' : 'intro-candidate';
+    card.setAttribute('role', 'radio'); card.setAttribute('aria-checked', String(on));
+    const top = el('span', undefined, card); top.className = 'candidate-head';
+    kindBadge(node, top);
+    const names = el('span', undefined, top); names.className = 'candidate-names';
+    el('span', `${shortName(node)}()`, names).className = 'candidate-name';
+    el('span', `${node.file} · ${node.lineno || 1}줄`, names).className = 'candidate-file';
+    el('span', reason.label, card).className = 'kc-chip';
+    el('span', reason.short, card).className = 'candidate-desc';
   }
-  if (!activeRoute.length && routeStart) activeRoute = representativePath(routeStart);
-  const route = el('ol', undefined, content); route.className = 'intro-route';
+  const rest = entries.filter(e => !shown.includes(e));
+  if (rest.length) {
+    const more = el('details', undefined, content); more.className = 'intro-more';
+    el('summary', `다른 시작 후보 ${rest.length}개`, more);
+    const list = el('div', undefined, more); list.className = 'intro-more-list';
+    for (const entry of rest) {
+      const node = index.get(entry.id);
+      const item = el('button', undefined, list, () => pick(entry.id));
+      kindBadge(node, item);
+      el('span', `${shortName(node)}()`, item).className = 'candidate-name';
+      el('span', entryReason(entry).label, item).className = 'candidate-file';
+    }
+  }
+
+  // Why this candidate, and one representative call path from it.
+  if (!chosen) return;
+  const chosenNode = index.get(chosen.id);
+  const detail = el('section', undefined, content); detail.className = 'intro-detail';
+  const proof = el('div', undefined, detail); proof.className = 'entry-proof';
+  el('h3', '이 함수를 고른 이유', proof);
+  for (const entry of chosen.reasons) {
+    const reason = entryReason(entry);
+    el('strong', reason.label, proof);
+    el('p', reason.why, proof);
+    if (entry.detail) el('code', entry.detail, proof).className = 'entry-detail';
+    const [tone, label] = CONFIDENCE[entry.confidence] || ['muted', '정적 추정 후보'];
+    el('span', label, proof).className = `entry-confidence ${tone}`;
+  }
+  el('button', `함수 정의 보기 · ${chosenNode.file}:${chosenNode.lineno || 1} ↗`, proof, () => open(chosenNode)).className = 'kc-link';
+  const flowBox = el('div', undefined, detail); flowBox.className = 'intro-flow';
+  el('h3', `${shortName(chosenNode)}()에서 이어지는 호출 한 갈래`, flowBox);
+  if (!activeRoute.length) activeRoute = representativePath(routeStart);
+  const route = el('ol', undefined, flowBox); route.className = 'intro-route';
   for (const id of activeRoute) {
     const node = index.get(id); if (!node) continue;
     const item = el('li', undefined, route);
-    el('button', node.name.split('.').slice(node.type === 'method' ? -2 : -1).join('.'), item, () => choose(id));
-    el('small', node.file, item);
+    const step = el('button', undefined, item, () => choose(id)); step.title = node.file;
+    kindBadge(node, step); el('span', shortName(node), step);
   }
-  el('p', '코드를 읽기 위한 탐색 후보입니다. 실제로 호출됐다는 뜻은 아닙니다. 아래는 선택 함수에서 이어지는 정적 호출 한 갈래이며, 함수를 누르면 상세 흐름을 엽니다.', content).className = 'map-lede';
+  el('p', '코드를 읽기 시작할 후보예요. 실제로 실행됐다는 뜻은 아니에요. 함수 이름을 누르면 그 함수의 흐름으로 가요.', flowBox).className = 'map-lede';
+  const actions = el('div', undefined, content); actions.className = 'intro-actions';
+  el('button', `${shortName(chosenNode)}()부터 읽기 →`, actions, () => choose(chosen.id)).className = 'kc-btn-primary';
+  el('button', '전체 지도에서 둘러보기', actions, () => goToStep('map')).className = 'kc-btn-secondary';
 }
 function focusNeighborhood(id) {
   const seen = new Set(id ? [id] : []);
@@ -880,14 +1054,25 @@ function setupZoom(zoom, svg, view, width, height, controls) {
   controls.zoomOut.addEventListener('click', () => zoomAt(1 / 1.15, ...center()));
   controls.fit.addEventListener('click', () => fit(true));
 }
-function zoomControls(parent) {
+// "⋯" menu for secondary map controls; it closes when focus or a click goes elsewhere.
+function moreMenu(parent, label = '지도 설정 더보기') {
+  const menu = el('details', undefined, parent); menu.className = 'kc-menu';
+  const summary = el('summary', '⋯', menu); summary.setAttribute('aria-label', label); summary.title = label;
+  const panel = el('div', undefined, menu); panel.className = 'kc-menu-panel';
+  panel.menu = menu;
+  return panel;
+}
+document.addEventListener?.('click', event => {
+  for (const menu of document.querySelectorAll?.('details.kc-menu[open]') || []) if (!menu.contains(event.target)) menu.open = false;
+});
+function zoomControls(parent, menu) {
   const tools = el('div', undefined, parent); tools.className = 'map-tools';
   const fit = el('button', '전체 보기', tools); fit.className = 'map-fit';
   fit.title = '이동·확대 상태를 초기화하고 지도 전체를 화면에 맞춥니다';
   const zoom = el('span', undefined, tools); zoom.className = 'map-zoom';
   const controls = {zoomOut: el('button', '−', zoom), value: el('output', '100%', zoom), zoomIn: el('button', '+', zoom), fit};
   controls.value.setAttribute('aria-label', '지도 배율');
-  const label = el('label', '조작 감도 ', tools);
+  const label = el('label', '조작 감도 ', menu || tools);
   const sensitivity = el('select', undefined, label);
   sensitivity.setAttribute('aria-label', '지도 조작 감도');
   sensitivity.setAttribute('data-gesture-speed', 'true');
@@ -901,7 +1086,7 @@ function zoomControls(parent) {
     for (const control of document.querySelectorAll?.('[data-gesture-speed]') || []) control.value = gestureSpeed;
     saveLayout();
   });
-  el('small', '두 손가락으로 이동 · 핀치 또는 Ctrl+휠로 확대·축소', parent).className = 'map-gestures';
+  if (!menu) el('small', '두 손가락으로 이동 · 핀치 또는 Ctrl+휠로 확대·축소', parent).className = 'map-gestures';
   controls.zoomOut.setAttribute('aria-label', '축소'); controls.zoomIn.setAttribute('aria-label', '확대');
   return controls;
 }
@@ -936,7 +1121,6 @@ function renderMap() {
   if (!data) { el('p', '분석이 끝나면 지도가 나타납니다.', box); return; }
   const map = buildProjectMap(mapLimit), changes = functionChanges();
   renderIntroduction(box);
-  if (highlightedId) renderFunctionInfo(index.get(highlightedId), box);
   const scope = selectionScope(), viewCalls = selectedCallEdges();
   const scopeFiles = new Set([...scope].map(id => index.get(id)?.file));
   if (onlySelection) {
@@ -948,13 +1132,17 @@ function renderMap() {
     map.calls = [...counts].map(([key,count]) => { const [a,b] = key.split('\n'); return {a,b,count}; });
     map.cochange = [];
   }
+  // Heading row: title and scope on the left; zoom, "selected flow only" and the ⋯ menu on the right.
   const heading = el('div', undefined, box); heading.className = 'map-heading';
-  el('h2', '프로젝트 지도', heading);
-  heading.append(locationBar);
+  const titles = el('div', undefined, heading); titles.className = 'map-titles';
+  el('h2', '전체 지도', titles);
+  el('p', '상자 하나가 파일 하나예요. 파일 이름을 누르면 파일로, 함수를 누르면 함수 흐름으로 가요.', titles).className = 'map-lede';
+  const toolbar = el('div', undefined, heading); toolbar.className = 'map-toolbar';
+  const menu = moreMenu(toolbar);
+  toolbar.append(locationBar);
   renderBreadcrumbs();
-  el('p', '파일 상자는 접어서 시작합니다. ‘함수 펼치기’로 선택한 파일만 확장하세요. 열은 전체 탐색 입구 후보와의 정적 연결 거리이며 실행 순서가 아닙니다. 강조된 선은 위에서 선택한 흐름입니다.', box).className = 'map-lede';
   if (onlySelection) el('p', selectionIsRoute() ? '표시 범위: 위 소개 경로에 포함된 함수와 호출. 공동 변경 선은 숨겼습니다.' : '표시 범위: 선택 함수와 두 단계 이내 주변 호출. 공동 변경 선은 숨겼습니다.', box).className = 'filter-summary';
-  const options = el('div', undefined, box); options.className = 'map-options';
+  const options = menu;
   const testsLabel = el('label', undefined, options);
   const tests = el('input', undefined, testsLabel); tests.type = 'checkbox'; tests.checked = mapShowTests;
   el('span', '테스트·기타 파일', testsLabel);
@@ -972,7 +1160,8 @@ function renderMap() {
   });
   highlight.setAttribute('aria-pressed', String(routeHighlight));
   highlight.title = '선택 경로를 밝게 표시하거나 일반 표시로 되돌립니다. 선택과 표시 범위는 유지합니다.';
-  const controls = zoomControls(options);
+  const controls = zoomControls(toolbar, menu);
+  toolbar.append(locationBar, menu.menu);
 
   const cols = MAP_COLUMNS.filter(([, , , extra]) => mapShowTests || !extra).map(([title, sub, test]) => ({title, sub,
     files: [...map.files.values()].filter(f => test(f) && (!onlySelection || scopeFiles.has(f.path))).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || b.changes - a.changes)})).filter(col => !onlySelection || col.files.length);
@@ -1002,7 +1191,9 @@ function renderMap() {
   });
   const width = (Math.max(1, cols.length) - 1) * BCOL + BW + 60, height = bottom;
 
-  const svg = svgEl('svg', {class: 'project-map', role: 'group', 'aria-label': '함수 단위 프로젝트 지도'}, box);
+  const stage = el('div', undefined, box); stage.className = 'map-stage';
+  const svg = svgEl('svg', {class: 'project-map', role: 'group', 'aria-label': '함수 단위 프로젝트 지도'}, stage);
+  if (highlightedId && !introExpanded) renderSelectionPeek(index.get(highlightedId), stage, changes);
   const marker = svgEl('marker', {id: 'map-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto'}, svgEl('defs', {}, svg));
   svgEl('path', {d: 'M0 0 L10 5 L0 10 z', class: 'map-arrow'}, marker);
   const view = svgEl('g', {class: 'map-viewport'}, svg);
@@ -1071,7 +1262,10 @@ function renderMap() {
       svgEl('title', {}, row, `${n.name}\n${n.file}:${n.lineno || 1}`);
       svgEl('rect', {x: 4, y: 1, width: BW - 8, height: BROW - 2, rx: 4}, row);
       const label = n.name.split('.').slice(n.type === 'method' ? -2 : -1).join('.');
-      svgEl('text', {x: 12, y: BROW / 2 + 4, class: 'map-fn-name'}, row, label.length > 26 ? label.slice(0, 25) + '…' : label);
+      const [kind, letter] = KIND_BADGE[n.type] || ['external', '↗'];
+      svgEl('rect', {x: 9, y: (BROW - 14) / 2, width: 14, height: 14, rx: 3, class: `map-kind kind-${kind}`}, row);
+      svgEl('text', {x: 16, y: BROW / 2 + 3.5, class: 'map-kind-letter', 'text-anchor': 'middle'}, row, letter);
+      svgEl('text', {x: 29, y: BROW / 2 + 4, class: 'map-fn-name'}, row, label.length > 23 ? label.slice(0, 22) + '…' : label);
       if (count) svgEl('text', {x: BW - 10, y: BROW / 2 + 4, class: 'map-fn-badge', 'text-anchor': 'end'}, row, `변경 ${count}`);
       opener(row, n.id, `${n.name}, ${f.path}`, () => { highlightedId = n.id; choose(n.id); });
     });
@@ -1097,6 +1291,8 @@ function renderMap() {
   el('span', '── 함수 호출 (확대 시) · 파일 간 호출 (축소 시)', legend).className = 'map-key call';
   el('span', `- - 함께 변경 (파일 ${mapLimit}개 이하 커밋, 2회 이상)`, legend).className = 'map-key co';
   el('span', '같은 파일 안 호출은 함수에 마우스를 올렸을 때만', legend);
+  const help = el('button', '지도 읽는 법', legend, () => $('map-help-dialog').showModal?.()); help.className = 'kc-link map-help';
+  help.setAttribute('aria-haspopup', 'dialog');
   if (workspace && Number.isFinite(previousScroll)) workspace.scrollTop = previousScroll;
 }
 // File graph: the functions of one file as nodes, ordered by the calls between them (left calls right),
@@ -1139,10 +1335,13 @@ function renderFileGraph(file, box) {
   columns.forEach((ids, c) => ids.forEach((id, r) => { if (!pos.has(id)) pos.set(id, {x: c * GCOL, y: GTOP + r * GROW}); }));
   const width = (columns.length - 1) * GCOL + GW + 40, height = GTOP + Math.max(1, ...columns.map(c => c.length)) * GROW + 30;
 
-  const head = el('div', undefined, box); head.className = 'map-options';
-  el('span', `${file.file} · 함수 ${members.size}개 · 파일 안 호출 ${inner.length}개`, head);
-  const controls = zoomControls(head);
-  el('p', '왼쪽이 이 파일을 부르는 다른 파일의 함수, 가운데가 이 파일의 함수(왼쪽이 오른쪽을 호출), 오른쪽이 이 파일이 부르는 다른 파일의 함수입니다. 함수를 누르면 그 함수의 호출 흐름으로 들어갑니다.', box).className = 'map-lede';
+  const head = el('div', undefined, box); head.className = 'map-heading file-graph-heading';
+  const caption = el('div', undefined, head); caption.className = 'map-titles';
+  el('p', `함수 ${members.size}개 · 파일 안 호출 ${inner.length}개 · 왼쪽은 이 파일을 부르는 곳, 오른쪽은 이 파일이 부르는 곳이에요. 배치는 읽는 순서이고 실행 순서가 아니에요.`, caption).className = 'map-lede';
+  const toolbar = el('div', undefined, head); toolbar.className = 'map-toolbar';
+  const menu = moreMenu(toolbar, '그래프 설정 더보기');
+  const controls = zoomControls(toolbar, menu);
+  toolbar.append(menu.menu);
   const svg = svgEl('svg', {class: 'project-map file-graph', role: 'group', 'aria-label': `${file.file}의 함수 흐름`}, box);
   const marker = svgEl('marker', {id: 'file-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto'}, svgEl('defs', {}, svg));
   svgEl('path', {d: 'M0 0 L10 5 L0 10 z', class: 'map-arrow'}, marker);
@@ -1174,10 +1373,14 @@ function renderFileGraph(file, box) {
     const g = svgEl('g', {class: 'graph-node' + (own ? '' : ' external') + (count ? ' changed' : ''), transform: `translate(${x} ${y})`,
       tabindex: 0, role: 'button', 'aria-label': `${n.name}, ${n.file}:${n.lineno || 1}`}, view);
     svgEl('title', {}, g, `${n.name}\n${n.file}:${n.lineno || 1}`);
-    svgEl('rect', {width: GW, height: GH, rx: 6}, g);
+    svgEl('rect', {width: GW, height: GH, rx: 6, class: 'graph-card'}, g);
+    const [kind, letter] = KIND_BADGE[n.type] || ['external', '↗'];
+    svgEl('rect', {x: 0, y: 8, width: 3, height: GH - 16, rx: 1.5, class: `graph-bar kind-${kind}`}, g);
+    svgEl('rect', {x: 10, y: 13, width: 18, height: 18, rx: 4, class: `map-kind kind-${kind}`}, g);
+    svgEl('text', {x: 19, y: 26, class: 'map-kind-letter graph-kind-letter', 'text-anchor': 'middle'}, g, letter);
     const label = n.name.split('.').slice(-2).join('.');
-    svgEl('text', {x: 10, y: 19, class: 'graph-name'}, g, label.length > 27 ? '…' + label.slice(-26) : label);
-    svgEl('text', {x: 10, y: 36, class: 'graph-file'}, g, own ? `${GKIND[n.type]} · ${n.lineno || 1}번째 줄` : `${n.file.split('/').pop()}:${n.lineno || 1}`);
+    svgEl('text', {x: 36, y: 19, class: 'graph-name'}, g, label.length > 23 ? '…' + label.slice(-22) : label);
+    svgEl('text', {x: 36, y: 36, class: 'graph-file'}, g, own ? `${GKIND[n.type]} · ${n.lineno || 1}번째 줄` : `${n.file.split('/').pop()}:${n.lineno || 1}`);
     if (count) svgEl('text', {x: GW - 8, y: 36, class: 'graph-badge', 'text-anchor': 'end'}, g, `변경 ${count}회`);
     g.addEventListener('pointerenter', () => focus(id));
     g.addEventListener('pointerleave', () => focus(null));
@@ -1193,16 +1396,52 @@ function renderFileGraph(file, box) {
   if (calleesAll.length > GMAX) svgEl('text', {x: (columns.length - 1) * GCOL, y: bottom, class: 'map-sub'}, view, `외 ${calleesAll.length - GMAX}개`);
   setupZoom(fileZoom, svg, view, width, height, controls);
   focus(null);
-  if (tests.size) el('small', `이 파일을 직접 호출하는 테스트 ${tests.size}개는 그림에서 뺐습니다.`, box);
+  if (tests.size) el('small', `테스트에서 이 파일을 부르는 곳 ${tests.size}개는 그림에서 뺐어요.`, box).className = 'graph-note';
   // Functions without any call found are still listed, so nothing in the file goes missing.
   const loose = [...members].filter(id => !linked.has(id));
   if (loose.length) {
-    const more = el('details', undefined, box);
+    const more = el('details', undefined, box); more.className = 'graph-loose';
     el('summary', `호출 관계가 확인되지 않은 함수 ${loose.length}개`, more);
     loose.forEach(id => { el('button', index.get(id).name.split('.').slice(-2).join('.'), more, () => choose(id)).className = 'commit'; });
   }
 }
-$('toggle-map').addEventListener('click', () => { if (data) showMap(!mapMode); });
+// Reading steps in the top bar: 1 intro and 2 map share the map screen, 3 file and 4 function share the flow screen.
+const STEPS = ['intro', 'map', 'file', 'flow'];
+function currentStep() {
+  if (mapMode) return introExpanded ? 'intro' : 'map';
+  return index.get(selected)?.type === 'file' ? 'file' : 'flow';
+}
+function updateStepper() {
+  const current = STEPS.indexOf(currentStep());
+  STEPS.forEach((name, i) => {
+    const button = $('step-' + name);
+    button.setAttribute('aria-current', i === current ? 'step' : 'false');
+    button.classList.toggle('done', i < current);
+  });
+}
+function firstFunctionIn(file) {
+  const kinds = ['function', 'method'];
+  if (highlightedId && index.get(highlightedId)?.file === file) return highlightedId;
+  return data.nodes.find(n => n.file === file && kinds.includes(n.type))?.id
+    || data.nodes.find(n => kinds.includes(n.type))?.id;
+}
+function goToStep(name) {
+  if (!data) return;
+  const node = index.get(selected);
+  const file = node?.file || data.nodes.find(n => n.type === 'file')?.file;
+  if (name === 'intro' || name === 'map') {
+    introExpanded = name === 'intro'; saveLayout(); showMap(true);
+    if (name === 'intro') $('project-map').scrollIntoView?.({block: 'start'});
+  } else if (name === 'file') {
+    if (file && index.has('file:' + file)) choose('file:' + file);
+  } else if (node && node.type !== 'file') {
+    showMap(false); render();
+  } else {
+    const id = firstFunctionIn(file);
+    if (id) choose(id);
+  }
+}
+for (const name of STEPS) $('step-' + name).addEventListener('click', () => goToStep(name));
 const gitTabs = ['cochange', 'history', 'insights'];
 function updateGitTabs() {
   for (const name of gitTabs) {
@@ -1255,8 +1494,9 @@ function applyLayout() {
   layout.classList.toggle('history-collapsed', collapsed);
   $('git-sidebar').hidden = collapsed;
   $('history-resize').hidden = collapsed;
-  $('toggle-history').textContent = collapsed ? 'Git 패널 열기' : 'Git 패널 접기';
   $('toggle-history').setAttribute('aria-expanded', String(!collapsed));
+  $('toggle-history').setAttribute('aria-pressed', String(!collapsed));
+  $('toggle-history').title = collapsed ? 'Git 변경 이력 패널 열기' : 'Git 변경 이력 패널 접기';
   for (const [id, width, min, max] of [
     ['browser-resize', browserWidth, 150, 360], ['history-resize', historyWidth, 240, 480]]) {
     $(id).setAttribute('aria-valuenow', String(width));
@@ -1304,6 +1544,35 @@ for (const side of ['browser', 'history']) {
   });
 }
 applyLayout(); updateGitTabs();
+// Whole-screen states (06): loading until the first result, then an error or "no Python files" when they apply.
+const ANALYSIS_ERROR = /^(분석 실패|결과를 읽지 못했습니다)/;
+function showState(kind, text = '') {
+  const box = $('kc-state');
+  box.hidden = !kind;
+  box.replaceChildren();
+  if (!kind) return;
+  const card = el('div', undefined, box); card.className = `kc-state-card ${kind}`;
+  if (kind === 'loading') {
+    el('span', 'k', card).className = 'kc-logo kc-state-logo';
+    el('h2', '프로젝트를 읽고 있어요', card);
+    el('p', '코드는 실행하지 않고 저장된 소스만 읽어요.', card);
+    el('div', undefined, card).className = 'kc-state-progress';
+    if (text) el('small', text, card).className = 'kc-state-detail';
+  } else if (kind === 'error') {
+    el('span', '!', card).className = 'kc-state-icon';
+    el('h2', /pythonPath/.test(text) ? 'Python 3.10 이상을 찾지 못했어요' : '분석을 끝내지 못했어요', card);
+    el('p', /pythonPath/.test(text) ? '분석하려면 Python이 필요해요. 설정에서 Python 실행 파일 위치를 알려 주세요.' : '아래 내용을 확인한 뒤 다시 시도해 주세요.', card);
+    const actions = el('div', undefined, card); actions.className = 'kc-state-actions';
+    if (/pythonPath/.test(text)) el('button', '설정 열기', actions, () => api.postMessage({type: 'openSettings'})).className = 'kc-btn-primary';
+    el('button', '다시 시도', actions, () => { showState('loading'); api.postMessage({type: 'refresh'}); }).className = /pythonPath/.test(text) ? 'kc-btn-secondary' : 'kc-btn-primary';
+    const details = el('details', undefined, card); el('summary', '오류 내용 보기', details); el('pre', text, details);
+  } else if (kind === 'empty') {
+    el('span', '.py', card).className = 'kc-state-icon';
+    el('h2', '분석할 Python 파일이 없어요', card);
+    el('p', '이 폴더에서 .py 파일을 찾지 못했어요. Python 프로젝트의 가장 바깥 폴더를 열었는지 확인해 주세요.', card);
+  }
+}
+showState('loading');
 // B mode runs in its own Webview section; the established A view stays intact.
 let shellMode = 'b';
 function setShellMode(mode) {
@@ -1313,12 +1582,33 @@ function setShellMode(mode) {
   $('b-mode').hidden = shellMode !== 'b';
   $('mode-a').setAttribute('aria-pressed', String(shellMode === 'a'));
   $('mode-b').setAttribute('aria-pressed', String(shellMode === 'b'));
-  for (const id of ['toggle-map', 'toggle-history']) $(id).hidden = shellMode === 'b';
+  $('toggle-history').hidden = shellMode === 'b';
+  $('stepper').hidden = shellMode === 'b';
+  $('b-subtabs').hidden = shellMode !== 'b';
   if (shellMode === 'b') window.KnitB?.render();
   else if (data) { if (mapMode) renderMap(); else render(); }
 }
 $('mode-a').addEventListener('click', () => setShellMode('a'));
 $('mode-b').addEventListener('click', () => setShellMode('b'));
+// Feature-structure tabs in the top bar drive the existing B-mode view selector.
+function updateBSubtabs() {
+  const folders = $('b-view-style').value === 'folders';
+  for (const [id, on] of [['b-tab-roles', !folders], ['b-tab-folders', folders]]) {
+    $(id).setAttribute('aria-selected', String(on));
+    $(id).tabIndex = on ? 0 : -1;
+  }
+}
+for (const [id, value] of [['b-tab-roles', 'roles'], ['b-tab-folders', 'folders']]) {
+  $(id).addEventListener('click', () => {
+    const select = $('b-view-style');
+    if (select.value === value) return;
+    select.value = value;
+    select.dispatchEvent?.(new Event('change'));
+    updateBSubtabs();
+  });
+}
+$('b-view-style').addEventListener('change', updateBSubtabs);
+$('analysis-help').addEventListener('click', () => $('analysis-help-dialog').showModal?.());
 window.KnitBBridge = {
   openA(id) { setShellMode('a'); if (index.has(id)) choose(id); },
   openCode(id) { const node = index.get(id); if (node) open(node); }
@@ -1329,9 +1619,14 @@ window.addEventListener('message', ({data:message}) => {
   if (message.type === 'gitValidation') { gitValidation = message.data; changeCounts = undefined;
     $('git-validation-status').textContent = gitValidation.available ? 'Git 분석 완료' : 'Git 이력 없음';
     if (index.has(selected)) { renderGitValidation(); flow(); } if (mapMode) renderMap(); return; }
-  if (message.type === 'status') $('status').textContent = message.text;
+  if (message.type === 'status') {
+    $('status').textContent = message.text; $('status').title = message.text;
+    // Before the first result the whole screen shows progress or the failure; afterwards the status bar is enough.
+    if (!data) showState(ANALYSIS_ERROR.test(message.text) ? 'error' : 'loading', message.text);
+  }
   if (message.type !== 'data') return;
   data = message.data; changeCounts = undefined;
+  showState(data.nodes.some(n => n.type === 'file') ? null : 'empty');
   index = new Map(data.nodes.map(n => [n.id,n]));
   calls = data.edges.filter(e => ['calls','calls_override','instantiates','calls_implicit'].includes(e.type));
   primaryOutgoing = new Map();
@@ -1348,7 +1643,8 @@ window.addEventListener('message', ({data:message}) => {
   const s = data.summary;
   const counts = data.status_summary?.statuses || {};
   const cutoffs = data.flow?.recursion_or_budget_cutoffs || 0;
-  $('status').textContent = `${s.files} Python 파일 · 내부 호출 ${counts.RESOLVED_INTERNAL || 0} · 외부·내장 ${counts.KNOWN_NON_INTERNAL || 0} · 미확정 ${counts.UNKNOWN || 0} · 저장된 소스의 정적 후보${data.warnings.length ? ' · 파싱 제외: '+data.warnings.join('; ') : ''}${cutoffs ? ` · 재귀·계산 한도에서 보수적 처리 ${cutoffs}회` : ''}`;
+  $('status').textContent = `파일 ${s.files} · 내부 호출 ${counts.RESOLVED_INTERNAL || 0} · 외부·내장 ${counts.KNOWN_NON_INTERNAL || 0} · 미확정 ${counts.UNKNOWN || 0}${data.warnings.length ? ' · 파싱 제외: '+data.warnings.join('; ') : ''}${cutoffs ? ` · 재귀·계산 한도에서 보수적 처리 ${cutoffs}회` : ''}`;
+  $('status').title = $('status').textContent;
   const initial = data.nodes.find(n => n.file === message.initialFile && ['function','method'].includes(n.type)) || data.nodes.find(n => ['function','method'].includes(n.type)) || data.nodes[0];
   trail = trail.filter(id => index.has(id));
     if (initial) { const wasMap = mapMode; choose(index.has(selected) ? selected : initial.id, false);

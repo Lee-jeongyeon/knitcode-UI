@@ -26,9 +26,10 @@
   function render(box,id,post){
     current=id;container=box;send=post;box.replaceChildren();box.className='role-explanation local-explanation';
     const state=states.get(id)||{};
-    node('h3',state.state==='complete' ? '함수 역할 요약' : '선택한 코드 해설',box);
+    const title=node('h3','이 함수가 하는 일',box);
+    node('span','AI 요약',title).className='kc-ai-tag';
     if(state.state==='complete') showSummary(box,state,id,post);
-    else node('p',`선택한 코드 · ${id}`,box);
+    else node('p',`선택한 코드 · ${String(id).replace(/^[A-Z_]+:/,'')}`,box).className='role-target';
     const actions=node('div',undefined,box);actions.className='explanation-actions';
     const prepare=force=>{states.set(id,{state:'loading',text:'함수 본문 준비 중…'});render(box,id,post);post({type:'roleLocalPrepare',id,force});};
     if(!state.state){
@@ -47,7 +48,9 @@
     if(state.text)node('p',state.text,box).setAttribute('role','status');
     if(state.structure){
       node('p',`CodeT5 ${state.model} · 함수 ${state.sources.length}개`,box).className='role-meta';
-      const structure=node('div',undefined,box);node('strong','정적 분석에서 확인한 위치와 연결',structure);
+      const structure=node('details',undefined,box);structure.className='role-structure';
+      node('summary','정적 분석 근거와 실행 기록',structure);
+      node('strong','정적 분석에서 확인한 위치와 연결',structure);
       for(const line of state.structure)node('p',line,structure);
       if (state.runtime) {
         node('strong','동적 분석 · 실행 기록',structure);

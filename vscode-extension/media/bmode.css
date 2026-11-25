@@ -1,6 +1,6 @@
 /* KnitCode B mode is isolated from the existing A-mode styling. */
-#mode-a,#mode-b {font-weight:650;border-radius:999px;padding:9px 15px}
-#mode-a[aria-pressed="true"],#mode-b[aria-pressed="true"] {background:var(--selection);border-color:var(--accent)}
+/* The view switch lives in the shared top bar (map.css); the roles/folders selector is driven by its tabs. */
+#b-mode .b-view-style-field {display:none}
 #b-mode {flex:1;min-height:0;overflow:auto;padding:26px 30px 40px;background:var(--canvas);--b-edge:var(--vscode-charts-blue,#66a8e9)}
 #b-mode .b-hero {display:flex;align-items:center;justify-content:space-between;gap:24px;margin:0 0 26px}
 #b-mode .b-eyebrow {color:var(--accent);font-weight:700;letter-spacing:.13em;font-size:10px}
@@ -153,3 +153,47 @@
 #b-mode .b-lane-title{font-weight:750;font-size:13px;letter-spacing:.02em;color:var(--text);padding:8px 11px;background:color-mix(in srgb,var(--b-edge) 7%,var(--surface));border-radius:9px;border:1px solid var(--line)}
 #b-mode .b-group.is-dim{opacity:.73}
 #b-mode .b-link-dim{stroke-opacity:.24}
+
+/* 05 기능 구조 — design tokens from the shared Foundations (map.css). Layout and logic are unchanged. */
+#b-mode {background:var(--kc-bg);font-size:13px}
+#b-mode .b-hero {margin:0 0 18px}
+#b-mode .b-eyebrow {color:var(--kc-text-3);font-weight:500;letter-spacing:0;font-size:12px}
+#b-mode h1 {font-size:22px;margin:2px 0 4px}
+#b-mode .b-hero p,#b-mode .b-panel-heading p {color:var(--kc-text-3);font-size:13px}
+#b-mode .b-kpis>div {border:0;background:var(--kc-card-2);border-radius:10px;min-width:96px;padding:10px 14px;text-align:left}
+#b-mode .b-kpis strong {font-size:20px}
+#b-mode .b-kpis small {color:var(--kc-text-2);font-size:12px}
+#b-mode .b-map-panel,#b-mode .b-guide,#b-mode .b-detail,#b-mode .b-answer-panel {border:1px solid var(--kc-border);border-radius:var(--kc-radius-lg);background:var(--kc-card)}
+#b-mode .b-panel-heading {border-bottom:1px solid var(--kc-border)}
+#b-mode .b-panel-heading h2 {font-size:16px}
+#b-mode .b-toolbar label {font-size:12px;color:var(--kc-text-2)}
+#b-mode .b-toolbar input[type="checkbox"] {appearance:none;position:relative;width:28px;height:16px;border:0;border-radius:999px;background:var(--kc-border-strong);padding:0}
+#b-mode .b-toolbar input[type="checkbox"]::after {content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left 140ms ease}
+#b-mode .b-toolbar input[type="checkbox"]:checked {background:var(--kc-primary)}
+#b-mode .b-toolbar input[type="checkbox"]:checked::after {left:14px}
+#b-mode .b-map-scroll {background:color-mix(in srgb,var(--text) 2%,var(--canvas))}
+#b-mode .b-lane-title {background:transparent;border:0;padding:4px 2px;color:var(--kc-text-3);font-size:12px;letter-spacing:.08em}
+#b-mode .b-link {stroke:var(--kc-primary);stroke-opacity:.8}
+#b-mode .b-group {background:var(--kc-card);border:1px solid var(--kc-border-strong);border-radius:10px;box-shadow:none}
+#b-mode .b-group.is-selected {border:1.5px solid var(--kc-primary);background:var(--kc-primary-soft);box-shadow:none;padding:14.5px}
+#b-mode .b-group[data-layer="unknown"] {border-style:dashed;opacity:.85}
+#b-mode .b-group-title:hover {color:var(--kc-primary-text)}
+#b-mode .b-group-description,#b-mode .b-group-meta,#b-mode .b-group-bottom {color:var(--kc-text-3)}
+#b-mode .b-source-badge {display:inline-block;margin-top:6px;padding:1px 8px;border-radius:999px;background:var(--kc-card-2);color:var(--kc-text-2);font-size:11px}
+#b-mode .b-file-chip {background:var(--kc-bg);border-color:var(--kc-border);font-family:var(--kc-mono)}
+#b-mode .b-file-chip.active {border-color:var(--kc-primary);color:var(--kc-primary-text)}
+#b-mode .b-more-chip {color:var(--kc-primary-text)}
+#b-mode .b-legend,#b-mode .b-disclaimer {color:var(--kc-text-3)}
+#b-mode .b-guide .b-questions button {position:relative;padding:10px 12px 10px 34px;border:1px solid var(--kc-border);border-radius:10px;background:var(--kc-bg);font-weight:500}
+#b-mode .b-guide .b-questions button::before {content:'?';position:absolute;left:11px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:16px;height:16px;border:1.5px solid currentColor;border-radius:50%;color:var(--kc-text-3);font-size:10px;font-weight:700}
+#b-mode .b-questions button:hover,#b-mode .b-questions button.active {border-color:var(--kc-primary);background:var(--kc-primary-soft);color:var(--kc-text)}
+#b-mode .b-questions button.active::before {color:var(--kc-primary-text)}
+#b-mode .b-answer-heading span {letter-spacing:0;color:var(--kc-text-3);font-weight:500;font-size:12px}
+#b-mode .b-detail-summary {border-left-color:var(--kc-primary);color:var(--kc-text-2)}
+#b-mode .b-item {background:var(--kc-bg);border-color:var(--kc-border);border-radius:8px}
+#b-mode .b-item-main {font-family:var(--kc-mono);font-weight:500}
+#b-mode .b-item-main:hover {color:var(--kc-primary-text)}
+#b-mode .b-detail-actions {display:flex;gap:8px}
+#b-mode .b-detail-actions .kc-btn-primary,#b-mode .b-detail-actions .kc-btn-secondary {font-size:12px;padding:8px 14px}
+#b-mode .b-back-detail {border-color:var(--kc-border)}
+#b-mode .b-toolbar .b-view-style-field {display:none}

@@ -534,7 +534,7 @@
         element('small', `${fn.lineno || 1}행 · 호출 대상 ${model.outgoingNodes.get(fn.id)||0}개`, item);
         element('button', '코드 ↗', item, 'b-inline-action', () => window.KnitBBridge?.openCode(fn.id));
       }
-      if (file.functions.length > 80) element('p', `최대 80개 함수를 표시합니다. 나머지 ${file.functions.length-80}개는 A 모드에서 탐색하세요.`, body, 'b-placeholder');
+      if (file.functions.length > 80) element('p', `최대 80개 함수를 표시합니다. 나머지 ${file.functions.length-80}개는 코드 흐름에서 탐색하세요.`, body, 'b-placeholder');
       setActions(); return;
     }
     title.textContent = group.name;
@@ -564,7 +564,7 @@
         element('small',`${fn.file}:${fn.lineno||1} · ${model.outgoingNodes.get(id)||0}개 호출 후보`,item);
         element('button','코드 ↗',item,'b-inline-action',()=>window.KnitBBridge?.openCode(id));
       }
-      if(group.functionIds.length>90)element('p',`추가 ${group.functionIds.length-90}개 심볼은 A모드에서 확인할 수 있습니다.`,body,'b-placeholder');
+      if(group.functionIds.length>90)element('p',`추가 ${group.functionIds.length-90}개 심볼은 코드 흐름에서 확인할 수 있습니다.`,body,'b-placeholder');
       setActions();return;
     }
     for (const file of group.files) {

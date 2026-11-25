@@ -1,10 +1,20 @@
-#a-explanation { padding: 16px 24px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-#a-explanation button { margin: 4px 8px 4px 0; }
-#a-explanation h3 { margin: 0; }
-#a-explanation p { margin: 6px 0; }
-#a-explanation details { margin: 6px 0; }
-#a-explanation pre { max-height: 16rem; overflow: auto; }
-#a-explanation .function-summary { margin: 8px 0 16px; padding-left: 14px; border-left: 3px solid var(--accent); }
-#a-explanation .function-summary small { display: block; color: var(--muted); }
-#a-explanation .summary-headline { font-size: 1.5rem; font-weight: 650; line-height: 1.4; margin: 4px 0; color: var(--text); }
-#a-explanation .summary-original { font-size: 1.05rem; line-height: 1.45; margin: 4px 0 8px; }
+/* 04 "이 함수가 하는 일" card (Figma 04 함수 흐름). AI output uses the violet accent so it is never mistaken for static analysis. */
+#a-explanation { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--kc-border); border-radius: var(--kc-radius-lg); background: var(--kc-card); overflow-wrap: anywhere; font-size: 12px; }
+#a-explanation button { margin: 0 8px 0 0; padding: 4px 10px; font-size: 12px; }
+#a-explanation h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--kc-text-2); font-size: 13px; }
+#a-explanation .kc-ai-tag { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--kc-ai) 18%, var(--canvas)); color: var(--kc-ai); font-size: 11px; font-weight: 500; }
+#a-explanation .kc-ai-tag::before { content: '✧ '; }
+#a-explanation p { margin: 0; color: var(--kc-text-2); }
+#a-explanation .role-target { color: var(--kc-text-3); font-family: var(--kc-mono); }
+#a-explanation .role-meta { color: var(--kc-text-3); font-size: 11px; }
+#a-explanation details { margin: 2px 0; }
+#a-explanation details > summary { padding: 0; color: var(--kc-text-3); font-size: 12px; }
+#a-explanation .role-structure p { font-size: 12px; }
+#a-explanation pre { max-height: 16rem; overflow: auto; font-family: var(--kc-mono); }
+#a-explanation .explanation-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#a-explanation .explanation-actions:empty { display: none; }
+#a-explanation .function-summary { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; padding: 0; border: 0; }
+#a-explanation .function-summary small { display: block; color: var(--kc-text-3); }
+#a-explanation .summary-headline { margin: 0; color: var(--kc-text); font-size: 17px; font-weight: 600; line-height: 1.45; }
+#a-explanation .summary-original { margin: 0; padding-left: 10px; border-left: 2px solid var(--kc-border-strong); color: var(--kc-text-2); font-size: 13px; line-height: 1.5; }
+#a-explanation .function-summary button { align-self: flex-start; padding: 0; border: 0; color: var(--kc-primary-text); }
