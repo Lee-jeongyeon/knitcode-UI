@@ -487,8 +487,8 @@
     const short = fn ? fn.name.split('.').slice(fn.type === 'method' ? -2 : -1).join('.') + '()' : '';
     $('b-open-a').disabled = !fn;
     $('b-open-code').disabled = !fn;
-    $('b-open-a').textContent = fn && !selectedFunction ? `${short} 흐름 보기 →` : '코드 흐름에서 보기 →';
-    $('b-open-code').textContent = fn && !selectedFunction ? `${short} 소스 열기 ↗` : '소스코드 열기 ↗';
+    $('b-open-a').textContent = fn && !selectedFunction ? `대표 함수 ${short} 흐름 보기 →` : '코드 흐름에서 보기 →';
+    $('b-open-code').textContent = fn && !selectedFunction ? `대표 함수 ${short} 소스 열기 ↗` : '소스코드 열기 ↗';
     const hint = fn && !selectedFunction ? `이 영역의 대표 함수 ${fn.name} (${fn.file}:${fn.lineno || 1})` : '';
     $('b-open-a').title = hint; $('b-open-code').title = hint;
   }
