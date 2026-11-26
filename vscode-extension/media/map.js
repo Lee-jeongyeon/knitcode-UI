@@ -841,7 +841,28 @@ function kindBadge(node, parent) {
   const [kind, letter] = KIND_BADGE[node.type] || ['external', '↗'];
   const badge = el('span', letter, parent); badge.className = 'kc-kind'; badge.dataset.kind = kind;
   badge.setAttribute('aria-hidden', 'true');
+  badge.title = KIND_HELP[kind][0];
   return badge;
+}
+// What each badge means, for hover titles and the legend on the first screen.
+const KIND_HELP = {
+  function: ['F · 함수', '파일에 바로 정의된 함수예요.'],
+  method: ['M · 메서드', '클래스 안에 들어 있는 함수예요.'],
+  class: ['C · 클래스', '데이터와 기능을 묶은 설계도예요.'],
+  external: ['↗ · 외부·내장', '프로젝트 밖의 라이브러리나 Python 기본 기능이에요.'],
+  unknown: ['? · 확정 못 함', '실행할 때 정해져서 정적으로 단정할 수 없는 호출이에요.'],
+};
+function renderKindLegend(parent) {
+  const legend = el('details', undefined, parent); legend.className = 'kind-legend';
+  legend.open = true;
+  el('summary', '배지 읽는 법', legend);
+  const list = el('div', undefined, legend); list.className = 'kind-legend-list';
+  for (const [kind, [label, text]] of Object.entries(KIND_HELP)) {
+    const item = el('div', undefined, list); item.className = 'kind-legend-item';
+    const badge = el('span', label.split(' · ')[0], item); badge.className = 'kc-kind'; badge.dataset.kind = kind; badge.setAttribute('aria-hidden', 'true');
+    const words = el('div', undefined, item);
+    el('strong', label.split(' · ')[1], words); el('span', text, words);
+  }
 }
 const CONFIDENCE = {certain: ['ok', '코드에서 표기 확인됨'], heuristic: ['warn', '코드 관례에 따른 후보']};
 function introductoryEntries() {
@@ -892,6 +913,7 @@ function renderIntroduction(box) {
   const head = el('div', undefined, content); head.className = 'intro-section-head';
   el('h2', '어디부터 읽을까요?', head);
   el('p', '코드를 읽기 시작하기 좋은 함수를 골랐어요. 고른 이유를 확인하고 하나를 선택하세요.', head);
+  renderKindLegend(content);
   if (!entries.some(e => e.id === routeStart)) {
     routeStart = entries[0]?.id;
     activeRoute = routeStart ? representativePath(routeStart) : [];
@@ -1149,10 +1171,11 @@ function renderMap() {
   tests.addEventListener('change', () => { mapShowTests = tests.checked; renderMap(); });
   const limitLabel = el('label', '함께 변경 집계 ', options);
   const limit = el('select', undefined, limitLabel);
-  for (const [value, text] of [[6, '작은 커밋만 (파일 6개 이하)'], [50, '함께 변경 탭과 같은 기준 (파일 50개 이하)']]) {
+  for (const [value, text] of [[6, '작은 커밋만'], [50, '함께 변경 탭 기준']]) {
     const option = el('option', text, limit); option.value = String(value);
   }
   limit.value = String(mapLimit);
+  limit.title = '작은 커밋만: 파일 6개 이하를 바꾼 커밋 · 함께 변경 탭 기준: 파일 50개 이하를 바꾼 커밋';
   limit.addEventListener('change', () => { mapLimit = Number(limit.value); renderMap(); });
   el('button', '모든 파일 접기', options, () => { expandedFiles.clear(); mapZoom.view = null; renderMap(); });
   const highlight = el('button', routeHighlight ? '경로 강조 끄기' : '경로 강조 켜기', options, () => {
