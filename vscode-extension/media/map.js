@@ -496,7 +496,7 @@ function history() {
   if (!h.available) {
     const empty = el('div', undefined, box); empty.className = 'kc-empty';
     el('strong', '이 폴더에는 Git 기록이 없어요', empty);
-    el('p', 'ZIP으로 받은 프로젝트라면 git clone으로 다시 받아 주세요. 코드 탐색은 Git 없이도 그대로 쓸 수 있어요.', empty);
+    el('p', 'ZIP으로 받은 프로젝트라면 git clone으로 다시 받아 주세요.\n코드 탐색은 Git 없이도 그대로 쓸 수 있어요.', empty);
     if (h.error) el('small', h.error, empty);
     return;
   }
@@ -1575,16 +1575,17 @@ function showState(kind, text = '') {
   box.replaceChildren();
   if (!kind) return;
   const card = el('div', undefined, box); card.className = `kc-state-card ${kind}`;
+  const sentences = text => text.replace(/(?<=[.!?])\s+(?=\S)/g, '\n');
   if (kind === 'loading') {
     el('span', 'k', card).className = 'kc-logo kc-state-logo';
     el('h2', '프로젝트를 읽고 있어요', card);
-    el('p', '코드는 실행하지 않고 저장된 소스만 읽어요.', card);
+    el('p', sentences('코드는 실행하지 않고 저장된 소스만 읽어요.'), card);
     el('div', undefined, card).className = 'kc-state-progress';
     if (text) el('small', text, card).className = 'kc-state-detail';
   } else if (kind === 'error') {
     el('span', '!', card).className = 'kc-state-icon';
     el('h2', /pythonPath/.test(text) ? 'Python 3.10 이상을 찾지 못했어요' : '분석을 끝내지 못했어요', card);
-    el('p', /pythonPath/.test(text) ? '분석하려면 Python이 필요해요. 설정에서 Python 실행 파일 위치를 알려 주세요.' : '아래 내용을 확인한 뒤 다시 시도해 주세요.', card);
+    el('p', sentences(/pythonPath/.test(text) ? '분석하려면 Python이 필요해요. 설정에서 Python 실행 파일 위치를 알려 주세요.' : '아래 내용을 확인한 뒤 다시 시도해 주세요.'), card);
     const actions = el('div', undefined, card); actions.className = 'kc-state-actions';
     if (/pythonPath/.test(text)) el('button', '설정 열기', actions, () => api.postMessage({type: 'openSettings'})).className = 'kc-btn-primary';
     el('button', '다시 시도', actions, () => { showState('loading'); api.postMessage({type: 'refresh'}); }).className = /pythonPath/.test(text) ? 'kc-btn-secondary' : 'kc-btn-primary';
@@ -1592,7 +1593,7 @@ function showState(kind, text = '') {
   } else if (kind === 'empty') {
     el('span', '.py', card).className = 'kc-state-icon';
     el('h2', '분석할 Python 파일이 없어요', card);
-    el('p', '이 폴더에서 .py 파일을 찾지 못했어요. Python 프로젝트의 가장 바깥 폴더를 열었는지 확인해 주세요.', card);
+    el('p', sentences('이 폴더에서 .py 파일을 찾지 못했어요. Python 프로젝트의 가장 바깥 폴더를 열었는지 확인해 주세요.'), card);
   }
 }
 showState('loading');

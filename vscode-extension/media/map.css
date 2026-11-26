@@ -610,3 +610,5 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kind-legend-item strong { color: var(--kc-text); font-size: 12px; }
 .kind-legend-item div span { color: var(--kc-text-3); }
 .nowrap { white-space: nowrap; }
+/* One sentence per line in short explanations. */
+.kc-state-card p, .kc-empty p { white-space: pre-line; }

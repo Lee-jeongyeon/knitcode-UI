@@ -212,3 +212,4 @@
 #b-mode .b-answer-name {font-weight:600;font-size:13px;color:var(--kc-text);overflow-wrap:anywhere}
 #b-mode .b-answer-name.code {font-family:var(--kc-mono);font-weight:500}
 #b-mode .b-answer-item small {color:var(--kc-text-3);font-size:11px}
+#b-mode .b-answer-text {white-space:pre-line;word-break:keep-all;line-height:1.75}

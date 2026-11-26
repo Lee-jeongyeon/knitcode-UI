@@ -711,7 +711,7 @@
     // No matching area: clear the selection so the detail buttons do not point at an unrelated function.
     selectedGroup = picks.length ? picks[0].id : undefined;
     selectedFile = undefined; selectedFunction = undefined;
-    element('p', text, answer);
+    element('p', text.replace(/(?<=[.!?)])\s+(?=\S)/g, '\n'), answer, 'b-answer-text');
     // Items: classes or functions (open them) or areas with a one-line reason; otherwise plain area links.
     if (items.length) {
       const list = element('div', undefined, answer, 'b-answer-items');
