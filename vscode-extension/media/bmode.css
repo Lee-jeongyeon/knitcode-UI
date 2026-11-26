@@ -20,7 +20,11 @@
 #b-mode .b-toolbar input {margin:0}
 #b-mode .b-toolbar button,#b-mode .b-detail-actions button {font-size:11px;padding:7px 10px}
 #b-mode .b-map-scroll {min-height:315px;max-height:550px;overflow:auto;padding:22px}
-#b-mode .b-canvas {position:relative;min-height:240px}
+#b-mode .b-canvas {position:relative;min-height:240px;transform-origin:0 0}
+#b-mode .b-zoom-box {position:relative;overflow:hidden}
+#b-mode .b-toolbar .b-zoom {gap:2px;align-items:center;border-left:1px solid var(--line);padding-left:9px}
+#b-mode .b-toolbar .b-zoom button {padding:5px 9px}
+#b-mode .b-toolbar .b-zoom output {min-width:42px;text-align:center;font-size:11px;font-variant-numeric:tabular-nums;cursor:default}
 #b-mode .b-group-grid {position:relative;display:flex;gap:38px;align-items:stretch;z-index:1;min-width:100%}
 #b-mode .b-column {display:flex;flex-direction:column;gap:27px;min-width:190px;flex:1 0 190px}
 #b-mode #b-links {position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:2}

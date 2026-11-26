@@ -57,6 +57,44 @@
   const QUESTIONS = {start:'어느 영역부터 보면 되나요?', concepts:'핵심 데이터·개념은 어느 영역에 있나요?', boundary:'바깥과는 어디서 연결되나요?',
     hub:'다른 영역과 가장 많이 이어진 중심 영역은?', careful:'고칠 때 조심해야 할 영역은?', recent:'최근에 많이 바뀐 영역은?'};
   let resizeQueued = false;
+  // Map zoom: the canvas is laid out at (viewport width / k) and scaled by k, so zooming out shows more columns at once.
+  let zoomK = 1;
+  const ZOOM_MIN = .3, ZOOM_MAX = 2;
+  function mapViewport() {
+    const scroll = $('b-map-scroll'), style = getComputedStyle(scroll);
+    const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight), padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const maxH = parseFloat(style.maxHeight);
+    return {scroll, w: scroll.clientWidth - padX, h: (Number.isFinite(maxH) ? maxH : scroll.clientHeight) - padY};
+  }
+  function layoutZoom() {
+    const canvas = $('b-canvas'), box = $('b-zoom-box'), {w} = mapViewport();
+    canvas.style.width = `${Math.max(0, w / zoomK)}px`;
+    canvas.style.transform = zoomK === 1 ? '' : `scale(${zoomK})`;
+    box.style.width = `${Math.max(canvas.offsetWidth, $('b-group-grid').scrollWidth) * zoomK}px`;
+    box.style.height = `${Math.max(canvas.offsetHeight, $('b-group-grid').scrollHeight) * zoomK}px`;
+    $('b-zoom-value').textContent = `${Math.round(zoomK * 100)}%`;
+  }
+  function setZoom(k, anchorX, anchorY) {
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k));
+    if (Math.abs(next - zoomK) < .001) return;
+    const {scroll} = mapViewport();
+    // Keep the map point under the cursor (or the view centre) in place.
+    const ax = anchorX ?? scroll.clientWidth / 2, ay = anchorY ?? scroll.clientHeight / 2;
+    const px = (scroll.scrollLeft + ax) / zoomK, py = (scroll.scrollTop + ay) / zoomK;
+    zoomK = next; layoutZoom(); drawLinks();
+    scroll.scrollLeft = px * zoomK - ax; scroll.scrollTop = py * zoomK - ay;
+  }
+  function fitZoom() {
+    // The layout reflows with the width, so search downward for the largest scale whose height fits.
+    const {h} = mapViewport(), canvas = $('b-canvas');
+    let k = 1;
+    for (; k > ZOOM_MIN; k = Math.round((k - .05) * 100) / 100) {
+      zoomK = k; layoutZoom();
+      if (canvas.offsetHeight * k <= h) break;
+    }
+    zoomK = Math.max(ZOOM_MIN, k); layoutZoom(); drawLinks();
+    const {scroll} = mapViewport(); scroll.scrollLeft = 0; scroll.scrollTop = 0;
+  }
 
   function element(tag, text, parent, className, onClick) {
     const n = document.createElement(tag);
@@ -406,6 +444,7 @@
     const canvas = $('b-canvas'), layer = $('b-links');
     if (canvas.hidden || !model || $('b-mode').hidden) return;
     layer.replaceChildren();
+    layoutZoom();
     const W = Math.max(canvas.scrollWidth, canvas.clientWidth), H = Math.max(canvas.scrollHeight, canvas.clientHeight);
     layer.setAttribute('viewBox', `0 0 ${W} ${H}`);
     layer.setAttribute('width', W); layer.setAttribute('height', H);
@@ -416,8 +455,10 @@
     const rects = new Map();
     for (const node of $('b-group-grid').querySelectorAll('.b-group')) {
       const r = node.getBoundingClientRect();
-      rects.set(node.dataset.groupId, {left:r.left-origin.left, right:r.right-origin.left, top:r.top-origin.top, bottom:r.bottom-origin.top,
-        cx:(r.left+r.right)/2-origin.left, cy:(r.top+r.bottom)/2-origin.top});
+      // Screen rectangles include the zoom scale; the SVG lives inside the scaled canvas, so convert back.
+      const k = zoomK;
+      rects.set(node.dataset.groupId, {left:(r.left-origin.left)/k, right:(r.right-origin.left)/k, top:(r.top-origin.top)/k, bottom:(r.bottom-origin.top)/k,
+        cx:((r.left+r.right)/2-origin.left)/k, cy:((r.top+r.bottom)/2-origin.top)/k});
     }
     const edges = visibleEdges().slice(0, model.semantic ? 14 : 18);
     const edgeDirections = new Set(edges.map(e=>e.a+'\u0000'+e.b));
@@ -793,6 +834,18 @@
     $('b-question-answer').textContent='관심 있는 질문이나 지도 속 영역을 선택해보세요.';
     render();
   });
+  $('b-zoom-in').addEventListener('click', () => setZoom(zoomK * 1.15));
+  $('b-zoom-out').addEventListener('click', () => setZoom(zoomK / 1.15));
+  $('b-zoom-fit').addEventListener('click', fitZoom);
+  $('b-zoom-value').addEventListener('dblclick', () => setZoom(1));
+  $('b-map-scroll').addEventListener('wheel', event => {
+    // Pinch (reported as ctrl+wheel) and Ctrl+wheel zoom; a plain wheel keeps scrolling the map.
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const box = event.currentTarget.getBoundingClientRect();
+    const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+    setZoom(zoomK * Math.exp(Math.max(-.25, Math.min(.25, -delta * .006))), event.clientX - box.left, event.clientY - box.top);
+  }, {passive:false});
   document.querySelectorAll('[data-b-question]').forEach(b => b.addEventListener('click', () => ask(b.dataset.bQuestion)));
   $('b-open-a').addEventListener('click', () => { const id = representative(); if (id) window.KnitBBridge?.openA(id); });
   $('b-open-code').addEventListener('click', () => { const id = representative(); if (id) window.KnitBBridge?.openCode(id); });
