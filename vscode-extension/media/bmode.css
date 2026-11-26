@@ -201,12 +201,13 @@
 #b-mode .b-toolbar .b-view-style-field {display:none}
 /* Question/selection highlight: matching areas stand out, everything else steps far back. */
 #b-mode .b-group {transition:opacity .2s,filter .2s,border-color .2s,box-shadow .2s}
-#b-mode .b-group.is-dim {opacity:.22;filter:grayscale(1)}
-#b-mode .b-group.is-dim:hover {opacity:.6}
+#b-mode .b-group.is-dim {opacity:.62;filter:saturate(.25);border-color:var(--line);box-shadow:none}
+#b-mode .b-group.is-dim .b-group-name {color:var(--muted)}
+#b-mode .b-group.is-dim:hover {opacity:.9;filter:none}
 #b-mode .b-group.is-hit {opacity:1;border:1.5px solid var(--kc-primary);background:color-mix(in srgb,var(--kc-primary) 10%,var(--kc-card));box-shadow:0 0 0 3px color-mix(in srgb,var(--kc-primary) 22%,transparent),0 8px 24px rgb(0 0 0 / .25)}
 #b-mode .b-group.is-hit .b-group-name {color:var(--kc-text)}
 #b-mode .b-group.is-selected.is-hit {background:var(--kc-primary-soft);box-shadow:0 0 0 4px color-mix(in srgb,var(--kc-primary) 35%,transparent),0 8px 24px rgb(0 0 0 / .25)}
-#b-mode .b-link-dim {stroke-opacity:.07}
+#b-mode .b-link-dim {stroke-opacity:.16}
 #b-mode .b-link-hit {stroke-width:3;stroke-opacity:1}
 @media (prefers-reduced-motion:reduce) {#b-mode .b-group{transition:none}}
 /* Question answers: one row per class, function or area with a short reason. */

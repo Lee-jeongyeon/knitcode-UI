@@ -56,7 +56,7 @@ button:disabled { opacity: .4; cursor: default; }
 /* Top bar: brand · view switch · reading steps · actions */
 .kc-topbar { flex-shrink: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 52px; padding: 6px 16px; background: var(--kc-panel); border-bottom: 1px solid var(--kc-border); }
 .kc-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.kc-logo { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--kc-primary); color: var(--kc-on-primary); font-size: 14px; font-weight: 700; line-height: 1; }
+.kc-logo { display: block; flex-shrink: 0; width: 24px; height: 24px; }
 .kc-brand b { font-size: 15px; font-weight: 700; letter-spacing: -.2px; }
 .kc-project { max-width: 180px; padding: 2px 8px; border-radius: 6px; background: var(--kc-card); color: var(--kc-text-2); font: 12px/1.6 var(--kc-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kc-switch, .kc-subtabs { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--kc-border); border-radius: 9px; background: var(--kc-bg); }
