@@ -53,6 +53,8 @@
   let source, model;
   let showTests = false, selectedGroup, selectedFile, selectedFunction;
   let activeQuestion = '', highlight = new Set(), questionFocus;
+  // Per-function relevance for the active question: id → {score, detail}. Lets a highlighted area list all its related functions.
+  let questionScores = new Map();
   // Feature-structure questions: each answer is a set of highlighted areas on the map.
   const QUESTIONS = {start:'어느 영역부터 보면 되나요?', concepts:'핵심 데이터·개념은 어느 영역에 있나요?', boundary:'바깥과는 어디서 연결되나요?',
     hub:'다른 영역과 가장 많이 이어진 중심 영역은?', careful:'고칠 때 조심해야 할 영역은?', recent:'최근에 많이 바뀐 영역은?'};
@@ -240,7 +242,7 @@
       let g = groups.get(id);
       if (!g) {
         g = {id, name: viewStyle === 'roles' ? (role.layer.name + (chunk != null ? ` · ${chunk+1}` : '')) : groupLabel(first, chunk),
-          description: viewStyle === 'roles' ? role.layer.description : '실제 파일 경로에서 묶은 디렉터리 단위',
+          description: viewStyle === 'roles' ? role.layer.description : '같은 폴더의 파일을 묶은 영역',
           roleId: viewStyle === 'roles' ? role.layer.id : 'folder', evidence: new Set(), files: [], test: true,
           codeFiles: 0, pathFiles: 0, graphFiles: 0, undecidedFiles: 0,
           functions: 0, changes: 0, incoming: 0, outgoing: 0, outgoingGroups: new Set(), incomingGroups: new Set()};
@@ -329,9 +331,18 @@
   function selectGroup(id) {
     if (!model?.groups.has(id)) return;
     selectedGroup = id; selectedFile = undefined; selectedFunction = undefined;
-    activeQuestion = ''; highlight = new Set([id]);
+    // An area that is part of the current answer keeps the question: the detail panel lists its related functions.
+    if (activeQuestion && highlight.has(id)) {
+      renderGraph(); detail(); markAnswerArea();
+      $('b-detail-content')?.closest('section, .b-detail')?.scrollIntoView?.({behavior: 'smooth', block: 'nearest'});
+      return;
+    }
+    activeQuestion = ''; questionScores = new Map(); highlight = new Set([id]);
     for(const link of model.edges)if(link.a===id)highlight.add(link.b);else if(link.b===id)highlight.add(link.a);
     render();
+  }
+  function markAnswerArea() {
+    for (const row of document.querySelectorAll('#b-question-answer [data-group]')) row.classList.toggle('active', row.dataset.group === selectedGroup);
   }
   function selectFile(path) {
     const f = model?.files.get(path); if (!f) return;
@@ -342,7 +353,7 @@
   function selectFunction(id) {
     const n = model?.nodeById.get(id); if (!n || !model.files.has(n.file)) return;
     selectedGroup = model.nodeGroup?.get(id) || model.files.get(n.file).group; selectedFile = n.file; selectedFunction = id;
-    activeQuestion = ''; highlight = new Set([selectedGroup]);
+    activeQuestion = ''; questionScores = new Map(); highlight = new Set([selectedGroup]);
     render();
   }
   function renderGraph() {
@@ -527,18 +538,25 @@
       ids = group.functionIds?.length ? group.functionIds : group.files.flatMap(f => (f.functions || []).map(n => n.id));
     }
     const usable = ids.filter(id => ['function','method'].includes(model.nodeById.get(id)?.type));
+    if (!usable.length) {
+      // No functions (config or docs files): fall back to the file itself, the most changed one first.
+      const files = selectedFile ? [model.files.get(selectedFile)] : [...(group?.files || [])].sort((a, b) => (b.changes || 0) - (a.changes || 0));
+      for (const f of files) { const node = f && (source.nodes || []).find(n => n.type === 'file' && n.file === f.path); if (node) return node.id; }
+      return undefined;
+    }
     return usable.sort((a, b) => (model.entryIds.has(b) - model.entryIds.has(a))
       || (model.outgoingNodes.get(b) || 0) - (model.outgoingNodes.get(a) || 0) || a.localeCompare(b))[0];
   }
   function setActions() {
-    const id = representative(), fn = id && model.nodeById.get(id);
-    const short = fn ? fn.name.split('.').slice(fn.type === 'method' ? -2 : -1).join('.') + (fn.type === 'class' ? '' : '()') : '';
-    const role = fn?.type === 'class' ? '대표 클래스' : '대표 함수';
+    const id = representative(), fn = id && (model.nodeById.get(id) || (source.nodes || []).find(n => n.id === id));
+    const isFile = fn?.type === 'file';
+    const short = !fn ? '' : isFile ? fn.file.split('/').pop() : fn.name.split('.').slice(fn.type === 'method' ? -2 : -1).join('.') + (fn.type === 'class' ? '' : '()');
+    const role = isFile ? '대표 파일' : fn?.type === 'class' ? '대표 클래스' : '대표 함수';
     $('b-open-a').disabled = !fn;
     $('b-open-code').disabled = !fn;
     $('b-open-a').textContent = fn && !selectedFunction ? `${role} ${short} 흐름 보기 →` : '코드 흐름에서 보기 →';
     $('b-open-code').textContent = fn && !selectedFunction ? `${role} ${short} 소스 열기 ↗` : '소스코드 열기 ↗';
-    const hint = fn && !selectedFunction ? `이 영역의 ${role} ${fn.name} (${fn.file}:${fn.lineno || 1})` : '';
+    const hint = fn && !selectedFunction ? (isFile ? `함수가 없는 영역이라 파일 ${fn.file}을 열어요` : `이 영역의 ${role} ${fn.name} (${fn.file}:${fn.lineno || 1})`) : '';
     $('b-open-a').title = hint; $('b-open-code').title = hint;
   }
   function detail() {
@@ -626,6 +644,20 @@
       const evidenceText = [...group.evidence].filter(x=>x!=='일치하는 경로 규칙 없음').slice(0,7).join(', ');
       element('p', '분류 단서: ' + (evidenceText || '명확한 코드 근거 부족'), expl);
     }
+    if (activeQuestion && questionScores.size) {
+      const ids = (model.semantic ? group.functionIds : group.files.flatMap(f => f.functions.map(n => n.id))).filter(id => questionScores.has(id))
+        .sort((a, b) => questionScores.get(b).score - questionScores.get(a).score || a.localeCompare(b));
+      const box = element('div', undefined, body, 'b-question-related');
+      element('strong', `"${QUESTIONS[activeQuestion]}"와 관련된 함수 ${ids.length}개`, box);
+      if (!ids.length) element('p', '이 영역에서는 질문과 직접 관련된 함수를 찾지 못했어요. 아래 전체 목록을 확인해 주세요.', box, 'b-placeholder');
+      for (const id of ids.slice(0, 30)) {
+        const fn = model.nodeById.get(id), item = element('div', undefined, box, 'b-item');
+        element('button', fn.name.split('.').slice(-2).join('.'), item, 'b-item-main', () => selectFunction(id)).title = fn.name;
+        element('small', `${questionScores.get(id).detail} · ${fn.file.split('/').pop()}:${fn.lineno || 1}`, item);
+        element('button', '코드 ↗', item, 'b-inline-action', () => window.KnitBBridge?.openCode(id));
+      }
+      if (ids.length > 30) element('p', `나머지 ${ids.length - 30}개는 아래 전체 목록에서 볼 수 있어요.`, box, 'b-placeholder');
+    }
     const related = visibleEdges().filter(e=>e.a===group.id||e.b===group.id).sort((a,b)=>b.count-a.count).slice(0,5);
     if (related.length) {
       const rel = element('div', undefined, body, 'b-related');
@@ -662,25 +694,27 @@
     const answer = $('b-question-answer'); answer.replaceChildren();
     $('b-answer-heading').textContent = QUESTIONS[question] || '질문에 대한 답변';
     let picks = [], text='', items = [];
-    questionFocus = undefined;
+    questionFocus = undefined; questionScores = new Map();
     const groups = availableGroups();
+    const score = (id, value, detail) => { if (model.nodeById.has(id)) questionScores.set(id, {score: value, detail}); };
     const shownGroup = id => groups.includes(model.groups.get(id));
     // Areas ranked by a per-area score; each area keeps the nodes that earned it.
     const rankAreas = scores => [...scores].filter(([id]) => shownGroup(id)).sort((a,b) => b[1] - a[1]).slice(0, 4).map(([id]) => model.groups.get(id));
     if (question === 'concepts') {
       // Classes that are created, referenced or inherited from most often.
-      const score = new Map();
+      const classScore = new Map();
       const fromApp = e => !isTestPath(model.nodeById.get(e.source)?.file || '');
       for (const e of source.edges || []) if (['instantiates','references','inherits'].includes(e.type) && fromApp(e)) {
         const n = model.nodeById.get(e.target);
         if (n?.type !== 'class' || isTestPath(n.file || '')) continue;
-        const entry = score.get(n.id) || {score: 0, real: false};
+        const entry = classScore.get(n.id) || {score: 0, real: false};
         entry.score += e.type === 'instantiates' ? 3 : e.type === 'inherits' ? 2 : 1;
         if (e.type !== 'references') entry.real = true;
-        score.set(n.id, entry);
+        classScore.set(n.id, entry);
       }
       // Only classes that are actually created or inherited from; type-hint-only helpers are left out.
-      const top = [...score].filter(([, v]) => v.real).map(([id, v]) => [id, v.score]).sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
+      for (const [id, v] of classScore) if (v.real) questionScores.set(id, {score: v.score, detail: `중요도 ${v.score}`});
+      const top = [...classScore].filter(([, v]) => v.real).map(([id, v]) => [id, v.score]).sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5);
       const areas = new Map(); for (const [id, s] of top) { const g = groupOf(id); if (g && shownGroup(g)) areas.set(g, (areas.get(g) || 0) + s); }
       picks = rankAreas(areas);
       items = top.map(([id]) => { const n = model.nodeById.get(id);
@@ -715,6 +749,7 @@
         perArea.get(g).set(k, (perArea.get(g).get(k) || 0) + 1);
         perFn.set(c.caller_id, (perFn.get(c.caller_id) || 0) + 1);
       }
+      for (const [id, n] of perFn) score(id, n, `바깥 호출 ${n}곳`);
       picks = rankAreas(areas);
       items = picks.map(g => ({group: g.id, label: g.name, detail: [...perArea.get(g.id)].sort((a,b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ${n}곳`).join(' · ')}));
       questionFocus = [...perFn].filter(([id]) => groupOf(id) === picks[0]?.id).sort((a,b) => b[1] - a[1])[0]?.[0];
@@ -729,6 +764,7 @@
       }
       const callers = [...appCallers].map(([id, set]) => [id, set.size]).filter(([id]) => ['function','method'].includes(model.nodeById.get(id)?.type) && !isTestPath(model.nodeById.get(id).file || '') && shownGroup(groupOf(id)))
         .sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
+      for (const [id, set] of appCallers) if (['function','method'].includes(model.nodeById.get(id)?.type) && !isTestPath(model.nodeById.get(id).file || '')) score(id, set.size, `부르는 곳 ${set.size}`);
       const pairs = new Map(); for (const p of source.history?.pairs || []) for (const f of [p.source, p.target]) pairs.set(f, (pairs.get(f) || 0) + 1);
       const areas = new Map();
       for (const [id, n] of callers) areas.set(groupOf(id), (areas.get(groupOf(id)) || 0) + n);
@@ -739,6 +775,7 @@
       questionFocus = callers.find(([id]) => groupOf(id) === picks[0]?.id)?.[0];
       text = picks.length ? `테스트를 뺀 코드에서 많이 불리는 함수가 있거나 다른 파일과 자주 함께 바뀌는 영역이에요. 고칠 때 함께 확인할 후보예요(실제 영향을 증명하지는 않아요).${coFiles.length ? ` 자주 함께 바뀌는 파일: ${coFiles.map(([f, n]) => `${f.split('/').pop()} ${n}곳과`).join(', ')}.` : ''}` : '많이 불리거나 자주 함께 바뀌는 곳을 찾지 못했어요.';
     } else if (question === 'start') {
+      for (const id of model.entryIds) if (!isTestPath(model.nodeById.get(id)?.file || '')) score(id, 1 + (model.outgoingNodes.get(id) || 0), '시작 후보');
       const entryFiles = [...model.entryIds].map(id => model.nodeById.get(id)).filter(n => n && model.files.has(n.file) && !isTestPath(n.file));
       picks = [...new Set(entryFiles.map(n => model.files.get(n.file).group))].map(id=>model.groups.get(id)).filter(g=>groups.includes(g));
       if (picks.length) text = `코드를 읽기 시작하기 좋은 함수(시작 후보)가 ${entryFiles.length}개 있고, 그 함수들이 속한 영역이에요. 여기서부터 따라가면 돼요.`;
@@ -748,10 +785,15 @@
         text = picks.length ? '확인된 진입점이 없어 일반적인 실행 파일명에 맞는 후보를 표시합니다. 실제 시작점은 확인이 필요합니다.' : '확인된 진입점이 없습니다. 코드에 따라 실행이 시작되는 위치는 다를 수 있습니다.';
       }
     } else if (question === 'hub') {
+      // Functions that call into, or are called from, another area.
+      const cross = new Map();
+      for (const e of source.edges || []) if (['calls','calls_override'].includes(e.type)) { const a = groupOf(e.source), b = groupOf(e.target); if (a && b && a !== b) { cross.set(e.source, (cross.get(e.source) || 0) + 1); cross.set(e.target, (cross.get(e.target) || 0) + 1); } }
+      for (const [id, n] of cross) score(id, n, `다른 영역과 호출 ${n}개`);
       picks = groups.filter(g => g.outgoing+g.incoming>0).sort((a,b)=>(b.outgoing+b.incoming)-(a.outgoing+a.incoming)).slice(0, 4);
       items = picks.map(g => ({group: g.id, label: g.name, detail: `연결된 영역 ${new Set([...g.outgoingGroups, ...g.incomingGroups]).size}개 · 호출 ${g.outgoing + g.incoming}개`}));
       text = picks.length ? '다른 영역과 주고받는 호출이 가장 많은 영역이에요. 여러 기능이 지나가는 길목이라 구조를 이해하는 중심이 돼요(실행 빈도와는 달라요).' : '영역 사이의 호출을 찾지 못했어요.';
     } else if (question === 'recent') {
+      for (const f of model.files.values()) if (f.changes) for (const n of f.functions) score(n.id, f.changes, `${f.path.split('/').pop()} 변경 ${f.changes}회`);
       picks = groups.filter(g=>g.changes>0).sort((a,b)=>b.changes-a.changes).slice(0, 4);
       items = picks.map(g => ({group: g.id, label: g.name, detail: `변경 ${g.changes}회 · 파일 ${g.files.filter(f => f.changes).length}개`}));
       const h = source.history;
@@ -767,15 +809,16 @@
       const list = element('div', undefined, answer, 'b-answer-items');
       for (const item of items) {
         const row = element('button', undefined, list, 'b-answer-item', () => item.id ? selectFunction(item.id) : selectGroup(item.group));
+        if (item.group) row.dataset.group = item.group;
         element('span', item.label, row, item.id ? 'b-answer-name code' : 'b-answer-name');
         element('small', item.detail, row);
       }
     }
     if (picks.length && items.every(item => item.id)) {
       const links = element('div', undefined, answer, 'b-answer-links');
-      for (const g of picks) element('button', g.name, links, undefined, () => selectGroup(g.id));
+      for (const g of picks) element('button', g.name, links, undefined, () => selectGroup(g.id)).dataset.group = g.id;
     }
-    summary(); renderGraph(); detail();
+    summary(); renderGraph(); detail(); markAnswerArea();
   }
   // Group of a node in either view: its symbol group (roles) or its file's group (folders).
   function groupOf(id) {
@@ -805,8 +848,8 @@
     } else if (group) {
       heading.textContent = '선택한 영역 요약';
       element('strong', group.name, answer);
-      element('p', model.semantic ? `${group.layerName} 영역이에요. 함수·클래스 ${group.functions}개, 파일 ${group.files.length}개가 속해요.` : `${group.description} · 파일 ${group.files.length}개 · 함수 ${group.functions}개`, answer);
-      element('p', '역할 분류는 추정이며, 호출 관계는 정적 분석 후보입니다. 아래에서 상세 코드 근거를 확인할 수 있습니다.', answer);
+      element('p', model.semantic ? `${group.layerName} 영역이에요. 함수·클래스 ${group.functions}개, 파일 ${group.files.length}개가 속해요.` : `${group.roleId === 'folder' ? '같은 폴더의 파일을 묶은 영역이에요.' : group.description + '.'}\n파일 ${group.files.length}개, 함수 ${group.functions}개가 속해요.`, answer, 'b-answer-text');
+      element('p', '영역과 호출 관계는 코드에서 자동으로 찾은 결과예요.\n아래에서 자세한 근거를 볼 수 있어요.', answer, 'b-answer-text');
     } else {
       heading.textContent = '프로젝트 구조 안내';
       element('p', '오른쪽에서 질문을 선택하거나 지도 속 구성 영역을 누르세요.', answer);
