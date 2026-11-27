@@ -158,7 +158,7 @@
       const uf=[...new Set(unmatched.map(id=>nodeById.get(id)?.file))].map(f=>files.get(f)).filter(Boolean);
       groups.set('cap:unclassified',{
         id:'cap:unclassified',name:'분류 보류 · 확인 필요',roleId:'unclassified',layer:'unknown',
-        layerName:'확인 필요',description:'이름과 AST만으로 책임을 확인하기 어려운 심볼. 핵심 기능이라고 단정하지 않습니다',
+        layerName:'확인 필요',description:'이름과 코드 구조만으로는 역할을 정하기 어려운 함수·클래스예요. 핵심 기능이라는 뜻은 아니에요.',
         evidence:new Set(),files:uf,functionIds:unmatched,test:uf.length>0&&uf.every(f=>f.test),
         codeFiles:0,pathFiles:0,graphFiles:0,undecidedFiles:unmatched.length,functions:h.metrics?.unclassified_symbols||unmatched.length,
         changes:0,incoming:0,outgoing:0,outgoingGroups:new Set(),incomingGroups:new Set()
@@ -318,13 +318,13 @@
     if (!model) return;
     const groups = availableGroups();
     const project = source.project || {};
-    $('b-overview').textContent = model.semantic ? `${model.profile?.label || 'Python 프로젝트'} · 함수·클래스 단위 기능 후보 ${model.metrics?.classified_symbols || 0}개 / 분류 보류 ${model.metrics?.unclassified_symbols || 0}개 · 그룹 간 정적 호출 근거를 표시합니다.` : project.description
+    $('b-overview').textContent = model.semantic ? `${model.profile?.label || 'Python 프로젝트'} · 역할을 추정한 함수·클래스 ${model.metrics?.classified_symbols || 0}개 · 분류 보류 ${model.metrics?.unclassified_symbols || 0}개` : project.description
       ? `${project.name || '프로젝트'} — ${truncate(String(project.description), 190)}`
       : `${project.name || 'Python 프로젝트'}의 파일·함수 호출 관계를 ${viewStyle === 'roles' ? '코드 사용 신호와 경로 규칙에 따른 역할 후보' : '실제 폴더'}로 묶어 표시합니다. 기능적 의미나 실행 순서는 확정되지 않습니다.`;
     $('b-stat-files').textContent = String([...model.files.values()].filter(f => showTests || !f.test).length);
     $('b-stat-groups').textContent = String(groups.length);
     $('b-stat-links').textContent = String(visibleEdges().length);
-    $('b-legend').textContent = model.semantic ? '그룹은 함수·클래스별 역할 가설이며 AST 동작 근거와 함수 이름 단서를 구분합니다 · 화살표는 원본 정적 호출 후보만 집계 · 실행 순서나 데이터 흐름을 의미하지 않습니다' : `${viewStyle === 'roles' ? '역할 이름은 Python AST 코드 신호와 경로 규칙을 종합한 추정 · 근거는 파일 선택 시 확인 · ' : '실제 디렉터리 기준 · '}정적 호출 관계 ${visibleEdges().length}개 방향 집계 · 선은 최대 18개 · 실행 순서·데이터 흐름을 의미하지 않음`;
+    $('b-legend').textContent = model.semantic ? '영역은 함수·클래스의 역할을 자동으로 추정한 묶음이에요 · 화살표는 코드에서 찾은 호출 관계이고, 실행 순서나 데이터 흐름은 아니에요' : `${viewStyle === 'roles' ? '역할 이름은 코드 구조와 파일 경로로 추정했어요 · 근거는 파일을 누르면 볼 수 있어요 · ' : '실제 디렉터리 기준 · '}호출 관계 ${visibleEdges().length}개 방향 · 선은 최대 18개 · 실행 순서나 데이터 흐름은 아니에요`;
   }
   function selectGroup(id) {
     if (!model?.groups.has(id)) return;
@@ -384,6 +384,9 @@
       const unresolved=groups.filter(g=>!queue.includes(g.id));
       unresolved.forEach((g,i)=>level.set(g.id,i%3));
     }
+    // A description shared by several cards is generic text, not information about the card; keep it for the detail panel.
+    const descriptionCount = new Map();
+    for (const g of groups) descriptionCount.set(g.description, (descriptionCount.get(g.description) || 0) + 1);
     const maxLevel = Math.max(...[...level.values()], 0);
     // Use one clear column per dependency depth. Large graphs can scroll horizontally.
     const cols = [];
@@ -403,10 +406,9 @@
       card.dataset.role = g.roleId;
       if (model.semantic) card.dataset.layer = g.layer;
       card.title = g.description;
-      element('p', g.description, card, 'b-group-description');
-      if (viewStyle === 'roles') element('small', model.semantic ? `${g.layerName} · AST 증거 ${g.codeFiles} · 이름 후보 ${g.pathFiles}` : `코드 근거 ${g.codeFiles} · 경로 추정 ${g.pathFiles} · 미분류 ${g.undecidedFiles}`, card, 'b-source-badge');
+      if (g.description && descriptionCount.get(g.description) === 1) element('p', g.description, card, 'b-group-description');
       element('span', '↗', head, 'b-group-enter');
-      element('p', model.semantic ? `${g.functions}개 심볼 · ${g.files.length}개 파일` : `${g.files.length}개 파일 · ${g.functions}개 함수`, card, 'b-group-meta');
+      element('p', model.semantic ? `함수·클래스 ${g.functions}개 · 파일 ${g.files.length}개` : `파일 ${g.files.length}개 · 함수 ${g.functions}개`, card, 'b-group-meta');
       const chips = element('div', undefined, card, 'b-files');
       if (model.semantic) {
         for(const id of (g.functionIds || []).slice(0,4)) {
@@ -414,17 +416,17 @@
           const chip=element('button',truncate(fn.name.split('.').slice(-2).join('.'),27),chips,'b-file-chip',()=>selectFunction(id));
           chip.title=`${fn.file}:${fn.lineno||1}`;
         }
-        if(g.functions>4)element('button',`+ ${g.functions-4}개 심볼`,chips,'b-file-chip b-more-chip',()=>selectGroup(g.id));
+        if(g.functions>4)element('button',`+ ${g.functions-4}개 더`,chips,'b-file-chip b-more-chip',()=>selectGroup(g.id));
       } else {
         for (const f of g.files.slice(0, 5)) {
           const b = element('button', truncate(f.name, 24), chips, 'b-file-chip' + (f.path === selectedFile ? ' active' : ''), () => selectFile(f.path));
           b.title = f.path;
         }
-        if (g.files.length > 5) element('button', `+ ${g.files.length - 5}개 파일`, chips, 'b-file-chip b-more-chip', () => selectGroup(g.id));
+        if (g.files.length > 5) element('button', `+ ${g.files.length - 5}개 더`, chips, 'b-file-chip b-more-chip', () => selectGroup(g.id));
       }
       const bottom = element('div', undefined, card, 'b-group-bottom');
-      element('span', `↗ 타 영역 호출 ${g.outgoing}개`, bottom);
-      if (g.changes) element('span', `Git 변경 ${g.changes}회`, bottom);
+      element('span', `다른 영역 호출 ${g.outgoing}개`, bottom);
+      if (g.changes) element('span', `변경 ${g.changes}회`, bottom);
     }
     scheduleLinks();
   }
@@ -560,7 +562,7 @@
       element('strong', '함수 관계 근거', expl);
       element('p', `분석된 다른 함수로 향하는 호출 후보 ${model.outgoingNodes.get(f.id) || 0}개, 이 함수를 대상으로 하는 호출 후보 ${model.incomingNodes.get(f.id) || 0}개. 실제 실행 여부는 별도 검증이 필요합니다.`, expl);
       const sym=source.architecture_hierarchy?.symbols?.[f.id];
-      if(sym) {element('p',`기능 후보: ${sym.label} · 판별 근거: ${sym.basis==='ast'?'AST 사용 근거':sym.basis==='mixed'?'함수 구문·명칭':sym.basis==='name'?'함수 이름': '판단 보류'}`,expl);
+      if(sym) {element('p',`기능 후보: ${sym.label} · ${sym.basis==='ast'?'코드 구조로 확인':sym.basis==='mixed'?'코드 구조와 이름으로 추정':sym.basis==='name'?'이름으로 추정': '판단 보류'}`,expl);
         for(const ev of (sym.evidence||[]).slice(0,4))element('p',`${ev.line}행 · ${ev.detail}`,expl);
         if(sym.facets?.length)element('p',`보조 기술 동작: ${sym.facets.join(', ')} (주된 기능과 구분)`,expl);
       }
@@ -575,7 +577,7 @@
       if (viewStyle === 'roles') {
         const hint = file.roleAnalysis;
         const exp = element('div', undefined, body, 'b-detail-summary');
-        const sourceLabel = hint?.basis === 'code' ? 'AST 코드 신호' : (hint?.basis === 'callgraph' ? '호출 그래프 맥락' : hint?.basis === 'path' ? '경로 이름 규칙' : '근거 부족');
+        const sourceLabel = hint?.basis === 'code' ? '코드 구조로 확인' : (hint?.basis === 'callgraph' ? '호출 관계로 추정' : hint?.basis === 'path' ? '파일 경로로 추정' : '근거 부족');
         element('strong', `역할 추정 · ${sourceLabel} · 신뢰도 ${hint?.confidence === 'high' ? '높음(구문)' : hint?.confidence === 'medium' ? '중간' : '낮음'}`, exp);
         for (const item of (hint?.evidence || ['분류에 활용된 근거가 없습니다.']).slice(0,6)) element('p', item, exp);
         if (hint?.alternatives?.length) {
@@ -612,7 +614,14 @@
     subtitle.textContent = `파일 ${group.files.length}개 · 함수 ${group.functions}개 · 다른 영역 호출 관계 ${group.outgoingGroups.size + group.incomingGroups.size}개 방향`;
     const expl = element('div', undefined, body, 'b-detail-summary');
     element('strong', '구성 영역 요약', expl);
-    element('p', model.semantic ? `${group.layerName} · ${group.functions}개 심볼이 이 기능 영역의 후보입니다. AST 직접 근거 ${group.codeFiles}개, 이름 단서 ${group.pathFiles}개. 역할은 자동 분류 결과이며 개별 심볼에서 확인할 수 있습니다.` : viewStyle === 'roles' ? `${group.description}. AST 코드 사용 근거 ${group.codeFiles}개 파일 · 경로명 추정 ${group.pathFiles}개 파일 · 미분류 ${group.undecidedFiles}개 파일. 실제 역할은 검증이 필요합니다.` : '같은 최상위 경로의 파일을 묶었습니다. 영역 이름은 실제 디렉터리에서 가져왔습니다.', expl);
+    const lines = model.semantic
+      ? [`${group.layerName} 영역이에요. 함수·클래스 ${group.functions}개가 여기에 속해요.`,
+         group.id === 'cap:unclassified' ? group.description : `코드 구조로 역할을 확인한 것 ${group.codeFiles}개, 이름으로 추정한 것 ${group.pathFiles}개예요.`,
+         '자동으로 분류한 결과라서, 실제 역할은 함수를 눌러 확인해 주세요.']
+      : viewStyle === 'roles'
+        ? [`${group.description}.`, `코드 구조로 확인한 파일 ${group.codeFiles}개, 경로로 추정한 파일 ${group.pathFiles}개, 분류 못 한 파일 ${group.undecidedFiles}개예요.`, '자동으로 분류한 결과라서 실제 역할은 확인이 필요해요.']
+        : ['같은 최상위 폴더의 파일을 묶었어요.', '영역 이름은 실제 폴더 이름이에요.'];
+    element('p', lines.join('\n'), expl, 'b-detail-lines');
     if (viewStyle === 'roles') {
       const evidenceText = [...group.evidence].filter(x=>x!=='일치하는 경로 규칙 없음').slice(0,7).join(', ');
       element('p', '분류 단서: ' + (evidenceText || '명확한 코드 근거 부족'), expl);
@@ -635,13 +644,13 @@
         element('small',`${fn.file}:${fn.lineno||1} · ${model.outgoingNodes.get(id)||0}개 호출 후보`,item);
         element('button','코드 ↗',item,'b-inline-action',()=>window.KnitBBridge?.openCode(id));
       }
-      if(group.functionIds.length>90)element('p',`추가 ${group.functionIds.length-90}개 심볼은 코드 흐름에서 확인할 수 있습니다.`,body,'b-placeholder');
+      if(group.functionIds.length>90)element('p',`나머지 ${group.functionIds.length-90}개 함수·클래스는 코드 흐름에서 확인할 수 있어요.`,body,'b-placeholder');
       setActions();return;
     }
     for (const file of group.files) {
       const item = element('div', undefined, list, 'b-item');
       element('button', file.path, item, 'b-item-main', () => selectFile(file.path));
-      element('small', `함수 ${file.functions.length}개 · ${file.roleAnalysis?.basis==='code'?'AST 근거':file.roleAnalysis?.basis==='callgraph'?'호출 관계 근거':file.roleAnalysis?.basis==='path'?'경로 추정':'미분류'}${file.changes?' · Git 변경 '+file.changes+'회':''}`, item);
+      element('small', `함수 ${file.functions.length}개 · ${file.roleAnalysis?.basis==='code'?'코드 구조로 확인':file.roleAnalysis?.basis==='callgraph'?'호출 관계로 추정':file.roleAnalysis?.basis==='path'?'경로로 추정':'미분류'}${file.changes?' · Git 변경 '+file.changes+'회':''}`, item);
       element('button', '펼치기', item, 'b-inline-action', () => selectFile(file.path));
     }
     setActions();
@@ -796,7 +805,7 @@
     } else if (group) {
       heading.textContent = '선택한 영역 요약';
       element('strong', group.name, answer);
-      element('p', model.semantic ? `${group.layerName} · ${group.functions}개 심볼 · 관련 파일 ${group.files.length}개. 코드 AST 근거 ${group.codeFiles}개와 이름 추정 ${group.pathFiles}개를 구분합니다.` : `${group.description} · 파일 ${group.files.length}개 · 함수 ${group.functions}개`, answer);
+      element('p', model.semantic ? `${group.layerName} 영역이에요. 함수·클래스 ${group.functions}개, 파일 ${group.files.length}개가 속해요.` : `${group.description} · 파일 ${group.files.length}개 · 함수 ${group.functions}개`, answer);
       element('p', '역할 분류는 추정이며, 호출 관계는 정적 분석 후보입니다. 아래에서 상세 코드 근거를 확인할 수 있습니다.', answer);
     } else {
       heading.textContent = '프로젝트 구조 안내';
@@ -838,6 +847,25 @@
   $('b-zoom-out').addEventListener('click', () => setZoom(zoomK / 1.15));
   $('b-zoom-fit').addEventListener('click', fitZoom);
   $('b-zoom-value').addEventListener('dblclick', () => setZoom(1));
+  // Drag to pan, like the code-flow map. A click only counts when the pointer did not move.
+  let pan = null, panned = false;
+  const scrollBox = $('b-map-scroll');
+  scrollBox.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.target.closest('select, input, textarea')) return;
+    pan = {x: event.clientX, y: event.clientY, left: scrollBox.scrollLeft, top: scrollBox.scrollTop, id: event.pointerId, moved: false};
+    panned = false;
+  });
+  scrollBox.addEventListener('pointermove', event => {
+    if (!pan || event.pointerId !== pan.id) return;
+    const dx = event.clientX - pan.x, dy = event.clientY - pan.y;
+    if (!pan.moved && Math.hypot(dx, dy) < 4) return;
+    if (!pan.moved) { pan.moved = true; scrollBox.setPointerCapture?.(event.pointerId); scrollBox.classList.add('panning'); }
+    scrollBox.scrollLeft = pan.left - dx; scrollBox.scrollTop = pan.top - dy;
+  });
+  const endPan = () => { if (pan?.moved) panned = true; pan = null; scrollBox.classList.remove('panning'); };
+  scrollBox.addEventListener('pointerup', endPan);
+  scrollBox.addEventListener('pointercancel', endPan);
+  scrollBox.addEventListener('click', event => { if (panned) { event.stopPropagation(); event.preventDefault(); panned = false; } }, true);
   $('b-map-scroll').addEventListener('wheel', event => {
     // Pinch (reported as ctrl+wheel) and Ctrl+wheel zoom; a plain wheel keeps scrolling the map.
     if (!event.ctrlKey && !event.metaKey) return;

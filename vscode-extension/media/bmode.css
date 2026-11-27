@@ -218,3 +218,9 @@
 #b-mode .b-answer-name.code {font-family:var(--kc-mono);font-weight:500}
 #b-mode .b-answer-item small {color:var(--kc-text-3);font-size:11px}
 #b-mode .b-answer-text {white-space:pre-line;word-break:keep-all;line-height:1.75}
+
+/* Drag-to-pan on the feature map, matching the code-flow map. */
+#b-mode .b-map-scroll {cursor:grab}
+#b-mode .b-map-scroll.panning {cursor:grabbing;user-select:none}
+#b-mode .b-map-scroll.panning * {cursor:grabbing}
+#b-mode .b-detail-lines {white-space:pre-line;word-break:keep-all;line-height:1.75}
