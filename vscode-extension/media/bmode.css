@@ -227,3 +227,11 @@
 #b-mode .b-question-related {border:1px solid color-mix(in srgb,var(--kc-primary) 45%,var(--line));background:color-mix(in srgb,var(--kc-primary) 7%,var(--surface));border-radius:10px;padding:12px 14px;margin:0 0 14px;display:grid;gap:6px}
 #b-mode .b-question-related>strong {font-size:12px;color:var(--kc-text);margin-bottom:2px}
 #b-mode .b-answer-item.active,#b-mode .b-answer-links button.active {border-color:var(--kc-primary);background:var(--kc-primary-soft)}
+#b-mode .b-question-related-head,#b-mode .b-detail-list-head {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+#b-mode .b-question-related-head small,#b-mode .b-detail-list-head small {color:var(--kc-text-3);font-size:11px}
+#b-mode .b-question-related-list {display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:6px}
+#b-mode .b-question-related-list .b-item {padding:7px 10px}
+#b-mode .b-detail-list-head {margin:4px 0 8px}
+#b-mode .b-detail-list-head strong {font-size:12px}
+#b-mode .b-item.is-related {border-color:color-mix(in srgb,var(--kc-primary) 55%,var(--kc-border))}
+#b-mode .b-related-badge {font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--kc-primary-soft);color:var(--kc-primary);white-space:nowrap}
