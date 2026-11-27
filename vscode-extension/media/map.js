@@ -1637,7 +1637,7 @@ window.KnitBBridge = {
   openA(id) { setShellMode('a'); if (index.has(id)) choose(id); },
   openCode(id) { const node = index.get(id); if (node) open(node); }
 };
-setShellMode('b');
+setShellMode('a');
 window.addEventListener('message', ({data:message}) => {
   if (message.type === 'gitValidationStatus') $('git-validation-status').textContent = message.text;
   if (message.type === 'gitValidation') { gitValidation = message.data; changeCounts = undefined;
