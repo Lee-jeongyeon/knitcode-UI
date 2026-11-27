@@ -1577,7 +1577,10 @@ function showState(kind, text = '') {
   const card = el('div', undefined, box); card.className = `kc-state-card ${kind}`;
   const sentences = text => text.replace(/(?<=[.!?])\s+(?=\S)/g, '\n');
   if (kind === 'loading') {
-    el('span', 'k', card).className = 'kc-logo kc-state-logo';
+    // Same mark as the top bar (an inline SVG in the page), so loading shows the real knitcode icon.
+    const mark = document.querySelector?.('.kc-topbar .kc-logo')?.cloneNode?.(true);
+    if (mark) { mark.classList.add('kc-state-logo'); card.append(mark); }
+    else el('span', 'k', card).className = 'kc-logo kc-state-logo';
     el('h2', '프로젝트를 읽고 있어요', card);
     el('p', sentences('코드는 실행하지 않고 저장된 소스만 읽어요.'), card);
     el('div', undefined, card).className = 'kc-state-progress';
