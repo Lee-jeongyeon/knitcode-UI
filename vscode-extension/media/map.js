@@ -1031,7 +1031,16 @@ const GESTURE_SPEEDS = {
 };
 let gestureSpeed = 'normal';
 function setupZoom(zoom, svg, view, width, height, controls) {
+  // Keep the drawing on screen: panning stops at the map's edges instead of sliding it out of view.
+  const clamp = v => {
+    const pad = 10, W = svg.clientWidth, H = svg.clientHeight;
+    if (!W || !H) return v;
+    const range = (size, viewSize) => { const far = viewSize - size * v.k - pad; return [Math.min(pad, far), Math.max(pad, far)]; };
+    const [x0, x1] = range(width, W), [y0, y1] = range(height, H);
+    return {k: v.k, x: Math.min(x1, Math.max(x0, v.x)), y: Math.min(y1, Math.max(y0, v.y))};
+  };
   const apply = () => {
+    zoom.view = clamp(zoom.view);
     view.setAttribute('transform', `translate(${zoom.view.x} ${zoom.view.y}) scale(${zoom.view.k})`);
     controls.value.textContent = `${Math.round(zoom.view.k * 100)}%`;
     zoom.onZoom?.(zoom.view.k);
@@ -1055,7 +1064,6 @@ function setupZoom(zoom, svg, view, width, height, controls) {
   };
   if (zoom.view) apply(); else fit(!zoom.startWide);
   svg.addEventListener('wheel', event => {
-    event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? svg.clientHeight : 1;
     const speed = GESTURE_SPEEDS[gestureSpeed];
     if (event.ctrlKey || event.metaKey) {
@@ -1067,9 +1075,13 @@ function setupZoom(zoom, svg, view, width, height, controls) {
       zoomAt(Math.exp(exponent), event.clientX - box.left, event.clientY - box.top);
     } else {
       // A two-finger scroll pans in screen pixels without changing scale.
-      zoom.view = {...zoom.view, x: zoom.view.x - event.deltaX * unit * speed.pan, y: zoom.view.y - event.deltaY * unit * speed.pan};
+      const next = clamp({...zoom.view, x: zoom.view.x - event.deltaX * unit * speed.pan, y: zoom.view.y - event.deltaY * unit * speed.pan});
+      // At the map's edge the wheel goes back to the page, so the page can still scroll.
+      if (Math.abs(next.x - zoom.view.x) < .5 && Math.abs(next.y - zoom.view.y) < .5) return;
+      zoom.view = next;
       scheduleApply();
     }
+    event.preventDefault();
   }, {passive: false});
   let drag = null;
   svg.addEventListener('pointerdown', event => {

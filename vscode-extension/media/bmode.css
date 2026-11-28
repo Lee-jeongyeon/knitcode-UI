@@ -279,3 +279,23 @@
 #b-mode .b-tree-fold {flex-basis:100%;margin:0 0 4px 4px}
 #b-mode .b-tree-fold>summary {cursor:pointer;color:var(--kc-primary);font-size:12.5px;padding:1px 0;width:max-content}
 #b-mode .b-tree-fold>.b-tree-fns {margin:2px 0 6px 4px}
+/* Larger text for the folder tree and the by-file lists (added after the global text-size step). */
+#b-mode .b-detail-list-head strong {font-size:15.5px}
+#b-mode .b-detail-list-head small,#b-mode .b-question-related-head small {font-size:13.5px}
+#b-mode .b-question-related-head strong {font-size:15.5px}
+#b-mode .b-tree-box {padding:14px 18px}
+#b-mode .b-tree-dir summary {gap:12px;padding:5px 0}
+#b-mode .b-tree-dir-name {font-size:16px}
+#b-mode .b-tree-dir summary small,#b-mode .b-tree-file small {font-size:13.5px}
+#b-mode .b-tree-file {gap:12px;padding:3px 0 3px 22px}
+#b-mode .b-tree-file-name {font-size:15.5px}
+#b-mode .b-tree-children>li::before {top:17px}
+#b-mode .b-tree-fold>summary,#b-mode .b-tree-more {font-size:14px}
+#b-mode .b-related-badge {font-size:12.5px;padding:2px 8px}
+#b-mode .b-file-group-name {font-size:16px}
+#b-mode .b-file-group-head small {font-size:13.5px}
+#b-mode .b-file-group-path {font-size:12.5px}
+#b-mode .b-fn-name {font-size:15px}
+#b-mode .b-fn-meta {font-size:13px}
+#b-mode .b-fn-row .b-inline-action {font-size:13px;padding:3px 10px}
+#b-mode .b-fn-row .kc-kind {width:22px;height:22px;font-size:12px}
