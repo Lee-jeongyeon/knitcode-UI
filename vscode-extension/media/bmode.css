@@ -256,3 +256,26 @@
 #b-mode .b-fn-row .b-fn-name {grid-area:name;white-space:normal;overflow-wrap:anywhere}
 #b-mode .b-fn-row .b-fn-meta {grid-area:meta;white-space:normal}
 #b-mode .b-fn-row .b-inline-action {grid-area:code}
+/* Area files as a folder tree (실제 폴더 view). */
+#b-mode .b-tree-box {border:1px solid var(--kc-border);background:var(--kc-bg);border-radius:10px;padding:12px 16px}
+#b-mode .b-tree,#b-mode .b-tree-children {list-style:none;margin:0;padding:0}
+#b-mode .b-tree-children {margin-left:9px;padding-left:16px;border-left:1px solid var(--kc-border-strong)}
+#b-mode .b-tree-children>li {position:relative}
+#b-mode .b-tree-children>li::before {content:'';position:absolute;left:-16px;top:15px;width:12px;border-top:1px solid var(--kc-border-strong)}
+#b-mode .b-tree-dir summary {display:flex;align-items:center;gap:10px;padding:4px 0;cursor:pointer;list-style:none}
+#b-mode .b-tree-dir summary::-webkit-details-marker {display:none}
+#b-mode .b-tree-dir summary::before {content:'▾';color:var(--kc-text-3);width:12px;flex-shrink:0}
+#b-mode .b-tree-dir details:not([open])>summary::before {content:'▸'}
+#b-mode .b-tree-dir-name {font:600 14px/1.5 var(--kc-mono);color:var(--kc-primary)}
+#b-mode .b-tree-dir summary small,#b-mode .b-tree-file small {color:var(--kc-text-3);font-size:12px}
+#b-mode .b-tree-file {display:flex;align-items:center;gap:10px;padding:2px 0 2px 22px;min-width:0}
+#b-mode .b-tree-file-name {padding:2px 0;border:0;background:transparent;font:500 13.5px/1.5 var(--kc-mono);color:var(--kc-text);cursor:pointer;text-align:left;overflow-wrap:anywhere}
+#b-mode .b-tree-file-name:hover {color:var(--kc-primary);text-decoration:underline}
+#b-mode .b-tree-file.is-related .b-tree-file-name {color:var(--kc-primary)}
+#b-mode .b-tree-file {flex-wrap:wrap}
+#b-mode .b-tree-file>.b-tree-fns {flex-basis:100%;margin:2px 0 6px 4px}
+#b-mode .b-tree-fns .b-fn-row {max-width:760px}
+#b-mode .b-tree-more {border:0;background:transparent;padding:2px 0;color:var(--kc-primary);font-size:12.5px;cursor:pointer}
+#b-mode .b-tree-fold {flex-basis:100%;margin:0 0 4px 4px}
+#b-mode .b-tree-fold>summary {cursor:pointer;color:var(--kc-primary);font-size:12.5px;padding:1px 0;width:max-content}
+#b-mode .b-tree-fold>.b-tree-fns {margin:2px 0 6px 4px}

@@ -679,7 +679,8 @@
       if (ids.length > limit) element('p', `나머지 ${ids.length - limit}개는 코드 흐름에서 확인할 수 있어요.`, parent, 'b-placeholder');
     };
     const allMatch = questionOn && relatedIds.length > 0 && relatedIds.length === allIds.length;
-    if (questionOn) {
+    // Folder view answers inside the folder tree below (functions nested under their file).
+    if (questionOn && model.semantic) {
       const box = element('div', undefined, body, 'b-question-related');
       const head = element('div', undefined, box, 'b-question-related-head');
       element('strong', `"${QUESTIONS[activeQuestion]}"에 해당하는 함수 ${relatedIds.length}개`, head);
@@ -708,19 +709,71 @@
       setActions();return;
     }
     const relatedIn = file => file.functions.filter(n => relatedSet.has(n.id)).length;
-    const files = [...group.files].sort((a, b) => relatedIn(b) - relatedIn(a));
+    const files = group.files;
     const withRelated = files.filter(f => relatedIn(f)).length;
-    element('strong', `이 영역의 전체 파일 ${files.length}개`, listHead);
-    if (questionOn && withRelated) element('small', `질문에 해당하는 함수가 있는 파일 ${withRelated}개를 앞에 두고 '해당 N' 표시를 붙였어요`, listHead);
-    const list = element('div', undefined, body, 'b-detail-list');
-    for (const file of files) {
-      const n = relatedIn(file);
-      const item = element('div', undefined, list, 'b-item' + (n ? ' is-related' : ''));
-      if (n) element('span', `해당 ${n}`, item, 'b-related-badge');
-      element('button', file.path, item, 'b-item-main', () => selectFile(file.path));
-      element('small', `함수 ${file.functions.length}개 · ${file.roleAnalysis?.basis==='code'?'코드 구조로 확인':file.roleAnalysis?.basis==='callgraph'?'호출 관계로 추정':file.roleAnalysis?.basis==='path'?'경로로 추정':'미분류'}${file.changes?' · Git 변경 '+file.changes+'회':''}`, item);
-      element('button', '펼치기', item, 'b-inline-action', () => selectFile(file.path));
+    if (questionOn) {
+      element('strong', `"${QUESTIONS[activeQuestion]}"에 해당하는 함수 ${relatedIds.length}개 · 파일 ${withRelated}개`, listHead);
+      element('small', `이 영역의 파일 ${files.length}개를 폴더별로 묶고, 해당하는 함수는 파일 아래에 보여줘요`, listHead);
+    } else {
+      element('strong', `이 영역의 전체 파일 ${files.length}개`, listHead);
+      element('small', '폴더별로 묶었어요 · 폴더 이름을 누르면 접고 펼 수 있어요', listHead);
     }
+    // Folder tree, like the `tree` command: folders first, then files, each folder with its totals.
+    const root = {dirs: new Map(), files: []};
+    for (const file of files) {
+      const parts = file.path.split('/'); let node = root;
+      for (const dir of parts.slice(0, -1)) { if (!node.dirs.has(dir)) node.dirs.set(dir, {dirs: new Map(), files: []}); node = node.dirs.get(dir); }
+      node.files.push(file);
+    }
+    const totals = node => {
+      const sub = [...node.dirs.values()].map(totals);
+      return node.total = {files: node.files.length + sub.reduce((a, t) => a + t.files, 0),
+        changes: node.files.reduce((a, f) => a + (f.changes || 0), 0) + sub.reduce((a, t) => a + t.changes, 0),
+        related: node.files.reduce((a, f) => a + relatedIn(f), 0) + sub.reduce((a, t) => a + t.related, 0)};
+    };
+    totals(root);
+    // Only the three most relevant files start unfolded, so a broad answer does not become a wall of functions.
+    const bestScore = f => Math.max(0, ...f.functions.filter(n => relatedSet.has(n.id)).map(n => questionScores.get(n.id).score));
+    const openFiles = new Set(files.filter(f => relatedIn(f)).sort((a, b) => bestScore(b) - bestScore(a) || relatedIn(b) - relatedIn(a)).slice(0, 3).map(f => f.path));
+    const drawDir = (node, parent, depth) => {
+      const list = element('ul', undefined, parent, depth ? 'b-tree-children' : 'b-tree');
+      for (const [name, child] of [...node.dirs].sort((a, b) => a[0].localeCompare(b[0]))) {
+        // A folder with a single sub-folder and no files is shown as one line (src/flask/).
+        let label = name + '/', inner = child;
+        while (!inner.files.length && inner.dirs.size === 1) { const [n2, c2] = [...inner.dirs][0]; label += n2 + '/'; inner = c2; }
+        const li = element('li', undefined, list, 'b-tree-dir');
+        const box = element('details', undefined, li); box.open = true;
+        const sum = element('summary', undefined, box);
+        element('span', label, sum, 'b-tree-dir-name');
+        element('small', `파일 ${inner.total.files}개${inner.total.changes ? ` · Git 변경 ${inner.total.changes}회` : ''}`, sum);
+        if (questionOn && inner.total.related) element('span', `해당 ${inner.total.related}`, sum, 'b-related-badge');
+        drawDir(inner, box, depth + 1);
+      }
+      for (const file of [...node.files].sort((a, b) => a.path.localeCompare(b.path))) {
+        const n = relatedIn(file);
+        const li = element('li', undefined, list, 'b-tree-file' + (n ? ' is-related' : ''));
+        element('button', file.path.split('/').pop(), li, 'b-tree-file-name', () => selectFile(file.path)).title = `${file.path} · 눌러서 함수 보기`;
+        element('small', `함수 ${file.functions.length}개${file.changes ? ` · Git 변경 ${file.changes}회` : ''}`, li);
+        if (n) element('span', `해당 ${n}`, li, 'b-related-badge');
+        if (!n) continue;
+        // The question's functions in this file, one per line under the file.
+        const fns = file.functions.filter(f => relatedSet.has(f.id)).sort((a, b) => questionScores.get(b.id).score - questionScores.get(a.id).score || (a.lineno || 0) - (b.lineno || 0));
+        const fold = element('details', undefined, li, 'b-tree-fold'); fold.open = openFiles.has(file.path);
+        element('summary', `해당 함수 ${fns.length}개`, fold);
+        const sub = element('ul', undefined, fold, 'b-tree-children b-tree-fns');
+        for (const fn of fns.slice(0, 12)) {
+          const row = element('li', undefined, sub, 'b-fn-row');
+          const kind = fn.type === 'method' ? ['method', 'M'] : fn.type === 'class' ? ['class', 'C'] : ['function', 'F'];
+          const badge = element('span', kind[1], row, 'kc-kind'); badge.dataset.kind = kind[0];
+          element('button', fn.name.split('.').slice(fn.type === 'method' ? -2 : -1).join('.'), row, 'b-fn-name', () => selectFunction(fn.id)).title = fn.name;
+          const d = questionScores.get(fn.id)?.detail;
+          element('small', `${d ? d + ' · ' : ''}${fn.lineno || 1}행`, row, 'b-fn-meta');
+          element('button', '코드 ↗', row, 'b-inline-action', () => window.KnitBBridge?.openCode(fn.id));
+        }
+        if (fns.length > 12) element('button', `+ ${fns.length - 12}개 더 · 파일 열어 보기`, element('li', undefined, sub), 'b-tree-more', () => selectFile(file.path));
+      }
+    };
+    drawDir(root, element('div', undefined, body, 'b-tree-box'), 0);
     setActions();
   }
   function ask(question) {
