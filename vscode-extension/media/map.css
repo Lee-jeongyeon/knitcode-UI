@@ -612,3 +612,17 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nowrap { white-space: nowrap; }
 /* One sentence per line in short explanations. */
 .kc-state-card p, .kc-empty p { white-space: pre-line; }
+
+/* The project map fills the height left under the heading and legend. */
+.map-stage .project-map { height: max(420px, calc(100vh - 290px)); height: max(420px, calc(100dvh - 290px)); }
+#project-map { min-height: 0; padding-bottom: 12px; }
+/* Close button on the map's selection card. */
+.map-peek-close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--kc-text-3); font-size: 20px; line-height: 1; cursor: pointer; }
+.map-peek-close:hover { background: var(--kc-card-2); color: var(--kc-text); }
+.map-peek .candidate-head { padding-right: 28px; }
+/* Re-analysis in progress. */
+#refresh.is-busy { opacity: .8; cursor: progress; }
+#refresh.is-busy .kc-icon { animation: kc-spin 1s linear infinite; }
+@keyframes kc-spin { to { transform: rotate(360deg); } }
+.map-peek { width: min(350px, calc(100% - 32px)); }
+.map-peek-stats span { white-space: nowrap; }

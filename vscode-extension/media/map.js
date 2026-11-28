@@ -27,7 +27,7 @@ function choose(id, remember = true) {
   const node = index.get(id);
   if (remember && query && !`${node.name} ${node.file}`.toLowerCase().includes(query)) $('search').value = '';
   if (remember) { introExpanded = false; saveLayout(); }
-  if (remember && ['function','method','class'].includes(index.get(id).type)) highlightedId = id;
+  if (remember && ['function','method','class'].includes(index.get(id).type)) { highlightedId = id; peekClosedFor = undefined; }
   if (data) showMap(false);
   render();
 }
@@ -538,10 +538,14 @@ function renderFunctionInfo(node, parent) {
   }
 }
 // Map selection card: who calls it, what it calls, how often it changed, and the next step.
+// The peek closed with × stays closed for that function until another one is picked.
+let peekClosedFor;
 function renderSelectionPeek(node, parent, changes) {
-  if (!node || !['function','method','class'].includes(node.type)) return;
+  if (!node || !['function','method','class'].includes(node.type) || peekClosedFor === node.id) return;
   const peek = el('section', undefined, parent); peek.className = 'map-peek';
   peek.setAttribute('aria-label', '지도에서 선택한 함수');
+  const close = el('button', '×', peek, () => { peekClosedFor = node.id; peek.remove(); });
+  close.className = 'map-peek-close'; close.setAttribute('aria-label', '선택 정보 닫기'); close.title = '닫기';
   const head = el('div', undefined, peek); head.className = 'candidate-head';
   kindBadge(node, head);
   const names = el('div', undefined, head); names.className = 'candidate-names';
@@ -730,7 +734,19 @@ $('search').addEventListener('input', () => { if (data) tree(); });
 $('more').addEventListener('click', () => { if (data && depth < 3) { depth++; render(); } });
 $('less').addEventListener('click', () => { if (data && depth > 1) { depth--; render(); } });
 $('back').addEventListener('click', () => { if (trail.length) choose(trail.pop(), false); });
-$('refresh').addEventListener('click', () => api.postMessage({type:'refresh'}));
+// Re-analysis runs in the extension host; the button shows that it is working and when it is done.
+let refreshTimer;
+function setRefreshState(state) {
+  const button = $('refresh'), label = button.querySelector('span');
+  clearTimeout(refreshTimer);
+  button.classList.toggle('is-busy', state === 'busy');
+  button.disabled = state === 'busy';
+  if (label) label.textContent = state === 'busy' ? '분석 중…' : state === 'done' ? '완료 ✓' : state === 'failed' ? '실패' : '재분석';
+  if (state === 'busy') refreshTimer = setTimeout(() => setRefreshState('idle'), 200000);
+  else if (state !== 'idle') refreshTimer = setTimeout(() => setRefreshState('idle'), 2500);
+}
+let refreshing = false;
+$('refresh').addEventListener('click', () => { refreshing = true; setRefreshState('busy'); api.postMessage({type:'refresh'}); });
 
 // Step 1 of the overview: the project map is the first screen; a file opens the existing function view.
 let mapMode = true, mapHistoryOpen = false;
@@ -1650,8 +1666,10 @@ window.addEventListener('message', ({data:message}) => {
     $('status').textContent = message.text; $('status').title = message.text;
     // Before the first result the whole screen shows progress or the failure; afterwards the status bar is enough.
     if (!data) showState(ANALYSIS_ERROR.test(message.text) ? 'error' : 'loading', message.text);
+    if (refreshing && ANALYSIS_ERROR.test(message.text)) { refreshing = false; setRefreshState('failed'); }
   }
   if (message.type !== 'data') return;
+  if (refreshing) { refreshing = false; setRefreshState('done'); }
   data = message.data; changeCounts = undefined;
   showState(data.nodes.some(n => n.type === 'file') ? null : 'empty');
   index = new Map(data.nodes.map(n => [n.id,n]));
