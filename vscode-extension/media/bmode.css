@@ -236,3 +236,17 @@
 #b-mode .b-item.is-related {border-color:color-mix(in srgb,var(--kc-primary) 55%,var(--kc-border))}
 #b-mode .b-related-badge {font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--kc-primary-soft);color:var(--kc-primary);white-space:nowrap}
 #b-mode .b-files .b-file-chip {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;overflow-wrap:normal}
+/* Question answers and area contents grouped by file. */
+#b-mode .b-file-groups {display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px;align-items:start}
+#b-mode .b-file-group {border:1px solid var(--kc-border);background:var(--kc-bg);border-radius:10px;padding:10px 12px;min-width:0}
+#b-mode .b-file-group-head {display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#b-mode .b-file-group-name {font:600 14px/1.4 var(--kc-mono);color:var(--kc-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#b-mode .b-file-group-head small {flex-shrink:0;color:var(--kc-text-3);font-size:12px}
+#b-mode .b-file-group-path {display:block;color:var(--kc-text-3);font-size:11px;margin:1px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#b-mode .b-file-group-rows {list-style:none;margin:0;padding:6px 0 0;border-top:1px solid var(--kc-border);display:grid;gap:2px}
+#b-mode .b-fn-row {display:flex;align-items:center;gap:8px;min-width:0;padding:3px 0}
+#b-mode .b-fn-name {flex:1;min-width:0;padding:2px 0;border:0;background:transparent;text-align:left;font:500 13px/1.5 var(--kc-mono);color:var(--kc-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+#b-mode .b-fn-name:hover {color:var(--kc-primary);text-decoration:underline}
+#b-mode .b-fn-meta {flex-shrink:0;color:var(--kc-text-3);font-size:11px;white-space:nowrap}
+#b-mode .b-fn-row .b-inline-action {flex-shrink:0;padding:2px 8px;font-size:11px}
+#b-mode .b-question-related .b-file-group {background:var(--kc-bg)}

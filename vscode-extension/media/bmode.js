@@ -650,20 +650,42 @@
     const relatedIds = questionOn ? allIds.filter(id => questionScores.has(id))
       .sort((a, b) => questionScores.get(b).score - questionScores.get(a).score || a.localeCompare(b)) : [];
     const relatedSet = new Set(relatedIds);
+    // Functions grouped under their file, so names are read together with where they live.
+    const renderByFile = (parent, ids, rowDetail, limit = 120) => {
+      const byFile = new Map();
+      for (const id of ids) { const fn = model.nodeById.get(id); if (!fn) continue; if (!byFile.has(fn.file)) byFile.set(fn.file, []); byFile.get(fn.file).push(fn); }
+      const grid = element('div', undefined, parent, 'b-file-groups');
+      let shown = 0;
+      for (const [path, fns] of byFile) {
+        if (shown >= limit) break;
+        const file = model.files.get(path);
+        const card = element('section', undefined, grid, 'b-file-group');
+        const head = element('div', undefined, card, 'b-file-group-head');
+        element('span', path.split('/').pop(), head, 'b-file-group-name');
+        element('small', `함수 ${fns.length}개${file?.changes ? ` · Git 변경 ${file.changes}회` : ''}`, head);
+        element('small', path, card, 'b-file-group-path').title = path;
+        const rows = element('ul', undefined, card, 'b-file-group-rows');
+        for (const fn of [...fns].sort((a, b) => (a.lineno || 0) - (b.lineno || 0))) {
+          if (shown++ >= limit) break;
+          const row = element('li', undefined, rows, 'b-fn-row');
+          const kind = fn.type === 'method' ? ['method', 'M'] : fn.type === 'class' ? ['class', 'C'] : ['function', 'F'];
+          const badge = element('span', kind[1], row, 'kc-kind'); badge.dataset.kind = kind[0];
+          const short = fn.name.split('.').slice(fn.type === 'method' ? -2 : -1).join('.');
+          const name = element('button', short, row, 'b-fn-name', () => selectFunction(fn.id)); name.title = fn.name;
+          element('small', rowDetail(fn), row, 'b-fn-meta');
+          element('button', '코드 ↗', row, 'b-inline-action', () => window.KnitBBridge?.openCode(fn.id));
+        }
+      }
+      if (ids.length > limit) element('p', `나머지 ${ids.length - limit}개는 코드 흐름에서 확인할 수 있어요.`, parent, 'b-placeholder');
+    };
+    const allMatch = questionOn && relatedIds.length > 0 && relatedIds.length === allIds.length;
     if (questionOn) {
       const box = element('div', undefined, body, 'b-question-related');
       const head = element('div', undefined, box, 'b-question-related-head');
       element('strong', `"${QUESTIONS[activeQuestion]}"에 해당하는 함수 ${relatedIds.length}개`, head);
-      element('small', `이 영역의 함수 ${allIds.length}개 중에서 골랐어요`, head);
+      element('small', allMatch ? `이 영역의 함수 ${allIds.length}개가 모두 해당해요` : `이 영역의 함수 ${allIds.length}개 중에서 골랐어요 · 파일별로 묶었어요`, head);
       if (!relatedIds.length) element('p', '이 영역에서는 질문에 해당하는 함수를 찾지 못했어요.\n아래 전체 목록을 확인해 주세요.', box, 'b-placeholder b-answer-text');
-      const rows = element('div', undefined, box, 'b-question-related-list');
-      for (const id of relatedIds.slice(0, 30)) {
-        const fn = model.nodeById.get(id), item = element('div', undefined, rows, 'b-item');
-        element('button', fn.name.split('.').slice(-2).join('.'), item, 'b-item-main', () => selectFunction(id)).title = fn.name;
-        element('small', `${questionScores.get(id).detail} · ${fn.file.split('/').pop()}:${fn.lineno || 1}`, item);
-        element('button', '코드 ↗', item, 'b-inline-action', () => window.KnitBBridge?.openCode(id));
-      }
-      if (relatedIds.length > 30) element('p', `나머지 ${relatedIds.length - 30}개는 아래 전체 목록에서 '해당' 표시로 볼 수 있어요.`, box, 'b-placeholder');
+      else renderByFile(box, relatedIds, fn => { const d = questionScores.get(fn.id)?.detail; return `${d ? d + ' · ' : ''}${fn.lineno || 1}행`; });
     }
     const related = visibleEdges().filter(e=>e.a===group.id||e.b===group.id).sort((a,b)=>b.count-a.count).slice(0,5);
     if (related.length) {
@@ -674,22 +696,14 @@
         element('button', `${r.a===group.id?'→':'←'} ${other?.name||'영역'} · ${r.count}개 호출 후보 보기`, rel,'b-related-link', () => showEdgeEvidence(r));
       }
     }
-    // Full contents of the area, with a heading so it is not mistaken for the question's answer.
+    // The rest of the area. When every function answers the question, the list above is already the whole area.
     const listHead = element('div', undefined, body, 'b-detail-list-head');
     if (model.semantic) {
-      element('strong', `이 영역의 전체 함수·클래스 ${allIds.length}개`, listHead);
-      if (questionOn && relatedIds.length) element('small', `질문에 해당하는 ${relatedIds.length}개를 앞에 두고 '해당' 표시를 붙였어요`, listHead);
-      const list = element('div', undefined, body, 'b-detail-list');
-      const ordered = [...relatedIds, ...allIds.filter(id => !relatedSet.has(id))];
-      for (const id of ordered.slice(0,90)) {
-        const fn=model.nodeById.get(id);if(!fn)continue;
-        const item=element('div',undefined,list,'b-item'+(relatedSet.has(id)?' is-related':''));
-        if (relatedSet.has(id)) element('span','해당',item,'b-related-badge');
-        element('button',fn.name,item,'b-item-main',()=>selectFunction(id));
-        element('small',`${fn.file}:${fn.lineno||1} · ${model.outgoingNodes.get(id)||0}개 호출 후보`,item);
-        element('button','코드 ↗',item,'b-inline-action',()=>window.KnitBBridge?.openCode(id));
-      }
-      if(allIds.length>90)element('p',`나머지 ${allIds.length-90}개 함수·클래스는 코드 흐름에서 확인할 수 있어요.`,body,'b-placeholder');
+      const rest = allIds.filter(id => !relatedSet.has(id));
+      const callDetail = fn => `${fn.lineno || 1}행 · 호출 대상 ${model.outgoingNodes.get(fn.id) || 0}개`;
+      if (allMatch) element('small', '이 영역의 함수·클래스가 모두 위 목록에 있어요.', listHead);
+      else if (questionOn && relatedIds.length) { element('strong', `질문에 해당하지 않는 나머지 함수·클래스 ${rest.length}개`, listHead); renderByFile(body, rest, callDetail); }
+      else { element('strong', `이 영역의 전체 함수·클래스 ${allIds.length}개`, listHead); element('small', '파일별로 묶었어요', listHead); renderByFile(body, allIds, callDetail); }
       setActions();return;
     }
     const relatedIn = file => file.functions.filter(n => relatedSet.has(n.id)).length;
@@ -814,7 +828,7 @@
       items = picks.map(g => ({group: g.id, label: g.name, detail: `연결된 영역 ${new Set([...g.outgoingGroups, ...g.incomingGroups]).size}개 · 호출 ${g.outgoing + g.incoming}개`}));
       text = picks.length ? '다른 영역과 주고받는 호출이 가장 많은 영역이에요. 여러 기능이 지나가는 길목이라 구조를 이해하는 중심이 돼요(실행 빈도와는 달라요).' : '영역 사이의 호출을 찾지 못했어요.';
     } else if (question === 'recent') {
-      for (const f of model.files.values()) if (f.changes) for (const n of f.functions) score(n.id, f.changes, `${f.path.split('/').pop()} 변경 ${f.changes}회`);
+      for (const f of model.files.values()) if (f.changes) for (const n of f.functions) score(n.id, f.changes, '');
       picks = groups.filter(g=>g.changes>0).sort((a,b)=>b.changes-a.changes).slice(0, 4);
       items = picks.map(g => ({group: g.id, label: g.name, detail: `변경 ${g.changes}회 · 파일 ${g.files.filter(f => f.changes).length}개`}));
       const h = source.history;
