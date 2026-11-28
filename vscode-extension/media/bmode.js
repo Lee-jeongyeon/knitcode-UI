@@ -683,7 +683,7 @@
       const box = element('div', undefined, body, 'b-question-related');
       const head = element('div', undefined, box, 'b-question-related-head');
       element('strong', `"${QUESTIONS[activeQuestion]}"에 해당하는 함수 ${relatedIds.length}개`, head);
-      element('small', allMatch ? `이 영역의 함수 ${allIds.length}개가 모두 해당해요` : `이 영역의 함수 ${allIds.length}개 중에서 골랐어요 · 파일별로 묶었어요`, head);
+      element('small', allMatch ? `이 영역의 함수 ${allIds.length}개가 모두 해당해요` : `이 영역의 함수 ${allIds.length}개 중 ${relatedIds.length}개 · 파일별로 묶었어요`, head);
       if (!relatedIds.length) element('p', '이 영역에서는 질문에 해당하는 함수를 찾지 못했어요.\n아래 전체 목록을 확인해 주세요.', box, 'b-placeholder b-answer-text');
       else renderByFile(box, relatedIds, fn => { const d = questionScores.get(fn.id)?.detail; return `${d ? d + ' · ' : ''}${fn.lineno || 1}행`; });
     }
@@ -701,8 +701,9 @@
     if (model.semantic) {
       const rest = allIds.filter(id => !relatedSet.has(id));
       const callDetail = fn => `${fn.lineno || 1}행 · 호출 대상 ${model.outgoingNodes.get(fn.id) || 0}개`;
+      // With a question, the answer's functions are the whole point; the rest stays one click away (전체 보기).
       if (allMatch) element('small', '이 영역의 함수·클래스가 모두 위 목록에 있어요.', listHead);
-      else if (questionOn && relatedIds.length) { element('strong', `질문에 해당하지 않는 나머지 함수·클래스 ${rest.length}개`, listHead); renderByFile(body, rest, callDetail); }
+      else if (questionOn && relatedIds.length) element('small', `질문과 관계없는 나머지 ${rest.length}개는 '전체 보기'를 누른 뒤 이 영역을 다시 누르면 볼 수 있어요.`, listHead);
       else { element('strong', `이 영역의 전체 함수·클래스 ${allIds.length}개`, listHead); element('small', '파일별로 묶었어요', listHead); renderByFile(body, allIds, callDetail); }
       setActions();return;
     }
