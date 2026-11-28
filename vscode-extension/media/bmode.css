@@ -299,3 +299,16 @@
 #b-mode .b-fn-meta {font-size:13px}
 #b-mode .b-fn-row .b-inline-action {font-size:13px;padding:3px 10px}
 #b-mode .b-fn-row .kc-kind {width:22px;height:22px;font-size:12px}
+/* File view: functions as a tree (file → class → methods). */
+#b-mode .b-back-link {border:0;background:transparent;padding:0;margin:0 0 10px;color:var(--kc-primary);font-size:14px;cursor:pointer}
+#b-mode .b-back-link:hover {text-decoration:underline}
+#b-mode .b-tree-box .b-fn-row {max-width:820px}
+#b-mode .b-tree-class-name {font:600 15.5px/1.5 var(--kc-mono);color:var(--kc-text)}
+#b-mode .b-tree-dir summary .kc-kind {width:22px;height:22px;font-size:12px}
+#b-mode .b-tree-dir summary .b-inline-action {padding:2px 10px;font-size:13px}
+/* In trees a function is one compact line: badge, name, line · calls, code button. */
+#b-mode .b-tree-box .b-fn-row {display:flex;align-items:center;gap:10px;padding:3px 0;max-width:none}
+#b-mode .b-tree-box .b-fn-row .kc-kind {margin-top:0;align-self:center}
+#b-mode .b-tree-box .b-fn-row .b-fn-name {flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#b-mode .b-tree-box .b-fn-row .b-fn-meta {flex:0 0 auto}
+#b-mode .b-tree-box .b-fn-row .b-inline-action {margin-left:4px}
