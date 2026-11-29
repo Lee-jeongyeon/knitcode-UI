@@ -1,3 +1,65 @@
+# knitcode-UI — VS Code 확장 화면 디자인 개편
+
+> 팀 프로젝트 [knitcode](https://github.com/teamknitcode/knitcode)의 VS Code 확장 화면을 **피그마로 설계하고 실제 코드에 반영한 작업**입니다.
+> 분석 엔진과 기능은 팀 코드 그대로이고, 이 저장소에서는 **화면(UI/UX)**을 새로 디자인했습니다.
+
+## 무엇을, 왜 바꿨나요
+
+처음 코드를 보는 사람이 "어디부터 읽어야 하지?"를 바로 알 수 있게 만드는 데 집중했습니다.
+
+| 화면 | 무엇을 바꿨나요 | 왜 |
+|---|---|---|
+| 공통 | 상단 바(로고 · 프로젝트 이름 · 코드 흐름/기능 구조 전환 · 단계 ①~④), 새 아이콘, 글자 크기 확대, 쉬운 말과 한 문장 줄바꿈 | 지금 위치와 다음 단계가 항상 보이고, 오래 봐도 눈이 덜 피곤하도록 |
+| 아이콘 | k 모양 = 함수 하나가 두 함수로 이어지는 호출 갈래 + 가운데 뜨개 고리 | knit(엮다) + code 의미가 드러나도록 |
+| ① 프로젝트 이해 | 처음 열면 이 화면부터. 프로젝트 소개, 숫자 요약, 배지 읽는 법(F·M·C·↗·?), 시작 후보 카드 | 무엇을 먼저 읽을지 바로 알 수 있게 |
+| ② 전체 지도 | 지도가 화면 높이를 채움, 스크롤해도 지도가 사라지지 않음, 선택 카드 × 닫기 | 지도를 넓게 보고, 필요 없는 창은 닫을 수 있게 |
+| ③ 파일 · ④ 함수 흐름 | 부르는 곳 → 지금 함수 → 부르는 대상 3열, AI 요약 카드, 호출 근거 펼침 | 흐름을 왼쪽에서 오른쪽으로 읽을 수 있게 |
+| 기능 구조 | 확대·축소·화면 맞춤·끌어서 이동, 영역 중심 질문 6개, 질문 답변을 파일별로 정리 | 질문으로 필요한 영역과 함수만 골라 보게 |
+| 실제 폴더 | 영역은 폴더 트리, 파일은 클래스 → 메서드 트리 | 흩어진 카드 대신 한 줄씩 읽히게 |
+| 상태 · 재분석 | 로딩 화면 로고, 오류 안내와 설정 열기, 재분석 버튼에 분석 중 · 완료 표시 | 지금 무슨 일이 일어나는지 알 수 있게 |
+
+## 바꾸기 전과 후
+
+| 바꾸기 전 | 바꾼 후 |
+|---|---|
+| ![before](vscode-extension/docs/images/01-project-intro.png) | ![after](docs/ui-redesign/after-01-project-intro.png) |
+| ![before](vscode-extension/docs/images/02-selected-map.png) | ![after](docs/ui-redesign/after-02-project-map.png) |
+| ![before](vscode-extension/docs/images/04-function-flow.png) | ![after](docs/ui-redesign/after-04-function-flow.png) |
+
+### 기능 구조 (새로 설계)
+
+| 기능 지도 + 질문 | 질문 답변 → 파일별 함수 |
+|---|---|
+| ![feature map](docs/ui-redesign/after-05-feature-map.png) | ![answer](docs/ui-redesign/after-06-question-answer.png) |
+
+| 영역 → 폴더 트리 | 파일 → 클래스 트리 |
+|---|---|
+| ![folder tree](docs/ui-redesign/after-07-folder-tree.png) | ![class tree](docs/ui-redesign/after-08-class-tree.png) |
+
+캡처의 예시 데이터는 requests 프로젝트입니다. Flask, Sublist3r에서도 같은 화면으로 동작합니다.
+
+## 직접 실행해 보기
+
+설치 없이 개발 모드로 열면 지금 코드 그대로 볼 수 있습니다. 이 저장소 루트에서 실행합니다.
+
+```bash
+git clone https://github.com/pallets/flask.git ../flask
+```
+
+```bash
+code --extensionDevelopmentPath="$PWD/vscode-extension" ../flask
+```
+
+새 창에서 `Ctrl+Shift+P` → `knitcode: Open Call Flow`를 실행합니다. Python 3.10 이상이 필요합니다.
+
+## 작업 범위
+
+- 디자인: 피그마로 화면 7종과 오버레이 13종, 클릭 흐름을 설계
+- 구현: `vscode-extension/extension.js`, `media/map.js`, `media/map.css`, `media/bmode.js`, `media/bmode.css`, `media/icon.*`
+- 원래 팀 프로젝트의 기록은 그대로 두었고, 디자인 관련 커밋만 이 저장소에 추가했습니다.
+
+---
+
 # KnitCode — Static Call Graph Prototype (v2.9 + JSE 2026-10-22 + Jeff_Park 통합)
 
 ## VS Code 시각화 0.4.12
